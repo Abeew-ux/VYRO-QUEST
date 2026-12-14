@@ -315,6 +315,20 @@ const HERO={"walk": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAkAAAAEACAYAA
 const SPR={};for(const k in HERO){SPR[k]=new Image();SPR[k].src=HERO[k]}
 const P={x:928,y:DOORY+190,dir:0,moving:false,t:0,arme:1,atk:-1,tire:false};
 const ARMES=['Épée en fer','Arbalète'];
+const TIERS=[
+ {n:['Épée en fer','Arbalète en bois'],c:'#b8bcc4',niv:1,or:0,gel:0},
+ {n:["Épée d'acier",'Arbalète de fer'],c:'#e8f1ff',niv:3,or:90,gel:5},
+ {n:['Lame bleue','Arbalète bleue'],c:'#4aa8ff',niv:9,or:270,gel:8},
+ {n:['Lame émeraude','Arbalète émeraude'],c:'#3fd47a',niv:15,or:450,gel:12,mat:['herbe',5]},
+ {n:['Lame de feu','Arbalète de feu'],c:'#ff7a2a',niv:21,or:630,gel:16,mat:['defense',3]},
+ {n:["Lame d'améthyste","Arbalète d'améthyste"],c:'#b36bff',niv:27,or:810,gel:20,mat:['cristal',3]},
+ {n:["Lame d'or","Arbalète d'or"],c:'#ffd23f',niv:33,or:990,gel:25,mat:['ambre',3]},
+ {n:['Lame du Dragon','Arbalète du Dragon'],c:'#ff3b3b',niv:40,or:1200,gel:30,mat:['fragment',3]}];
+const DE=[3,4,7,10,14,18,22,26],DA=[3,3,6,9,12,15,19,22];
+const CAP_E=['Coup simple','Coup renforcé','Tourbillon : touche tous les ennemis autour','Vol de vie : +3% PV par coup','Vague de feu tous les 3 coups','Coups critiques 15%','Vague tous les 2 coups · critiques 25%','Souffle du dragon : vague à chaque coup'];
+const CAP_A=['Tir simple','Tir renforcé','Tir double','Vol de vie : +3% PV par tir','Carreaux perforants','Coups critiques 15%','Tir triple · critiques 25%','Carreaux du dragon : triple, perforants, ×1,5'];
+const tierArme=()=>Math.min(7,(typeof forge!=='undefined'&&forge[P.arme-1])||0);
+const colArme=i=>TIERS[Math.min(7,(forge[i]||0))].c;
 let tirs=[];
 let scene='out',lockUntil=0;
 function drawPlayer(){
@@ -323,17 +337,23 @@ function drawPlayer(){
   const f=at?Math.min(arb?7:5,P.atk/.5*(arb?8:6)|0):P.moving?1+(P.t*16|0)%8:0;
   const bord=(c-64)/2;
   ctx.drawImage(im,f*c,row*c,c,c,Math.round(P.x-(32+bord)*g),Math.round(P.y-(61+bord)*g),c*g,c*g);
+  if(at&&!arb){const t=tierArme(),col=TIERS[t].c,a0=[Math.PI/2,Math.PI,0,-Math.PI/2][P.dir],pr=Math.min(1,P.atk/.4);
+    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=3+t*.6;ctx.globalAlpha=.85*(1-pr*.6);ctx.shadowColor=col;ctx.shadowBlur=8+t*2;ctx.beginPath();
+    if(t>=2)ctx.arc(P.x,P.y-24,52,pr*6.28,pr*6.28+3.6);else ctx.arc(P.x,P.y-24,44,a0-1+pr*1.5,a0-.2+pr*1.5);
+    ctx.stroke();ctx.restore()}
 }
 function attaque(){const v=!busy&&voisin();if(v){ouvrir(v.q);return}if(!busy&&pres()){parler();return}if(P.atk<0&&!busy)P.atk=0}
 function changeArme(){if(P.atk>=0||!arba)return;P.arme=P.arme===2?1:2;document.getElementById('wp').textContent=ARMES[P.arme-1]}
 // carreaux d’arbalète
 function tirer(dt){
   if(P.atk<0)P.tire=false;
-  else if(P.arme===2&&P.atk>=.3&&!P.tire){P.tire=true;const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];
-    tirs.push({x:P.x+vx*24,y:P.y+vy*24,vx,vy,t:0,sc:scene})}
+  else if(P.arme===2&&P.atk>=.3&&!P.tire){P.tire=true;const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir],t=tierArme(),c=TIERS[t].c,nb=t>=6?3:t>=2?2:1,off=nb===1?[0]:nb===2?[-7,7]:[-12,0,12];
+    for(const o of off)tirs.push({x:P.x+vx*24-vy*o,y:P.y+vy*24+vx*o,vx,vy,t:0,sc:scene,col:t>=1?c:null,pierce:t>=4,hit:new Set(),mul:t>=7?1.5:1})}
+  else if(P.arme===1&&tierArme()>=4&&P.atk>=.2&&!P.tire){P.tire=true;const t=tierArme(),k=t>=7?1:t>=6?2:3;P.sw=(P.sw||0)+1;
+    if(P.sw%k===0){const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];tirs.push({x:P.x+vx*28,y:P.y+vy*28,vx,vy,t:0,sc:scene,col:TIERS[t].c,vague:true,pierce:true,hit:new Set(),mul:t>=7?2:1.5});flotte(P.x,P.y-70,t>=7?'Souffle du dragon !':'Vague de feu !',TIERS[t].c)}}
   for(const q of tirs){q.t+=dt;q.x+=q.vx*420*dt;q.y+=q.vy*420*dt;
-    if(scene==='zone')for(const f of foes)if(q.t<9&&f.hp>0&&Math.hypot(f.x-q.x,f.y-q.y)<(f.boss?48:22)){blesse(f,degats()*(q.m?2:1));q.t=9}}
-  tirs=tirs.filter(q=>q.t<.7&&q.sc===scene);
+    if(scene==='zone')for(const f of foes){if(!(q.t<9&&f.hp>0&&Math.hypot(f.x-q.x,f.y-q.y)<(f.boss?48:22)))continue;if(q.hit&&q.hit.has(f))continue;blesse(f,Math.round(dmgArme(f)*(q.mul||1)*(q.m?2:1)));if(q.pierce)q.hit.add(f);else q.t=9}}
+  tirs=tirs.filter(q=>q.t<(q.vague?.9:.7)&&q.sc===scene);
 }
 var floats=[],audio=null;
 function flotte(x,y,t,c,d=.8){floats.push({x,y,t,c,fin:performance.now()+d*1000,d:d*1000})}
@@ -350,7 +370,7 @@ function drawTirs(){
   const now=performance.now();floats=floats.filter(f=>f.fin>now);ctx.font='bold 10px monospace';ctx.textAlign='center';
   for(const f of floats){const y=f.y-(1-(f.fin-now)/f.d)*22;ctx.fillStyle='#000';ctx.fillText(f.t,f.x+1,y+1);ctx.fillStyle=f.c;ctx.fillText(f.t,f.x,y)}
   for(const p of pnjs()){const t=(voisin()===p?'⚔️ ':'')+(marque(p)?marque(p)+' ':'')+p.nom;ctx.fillStyle='#000';ctx.fillText(t,p.x+1,p.y-63);ctx.fillStyle='#ffd75e';ctx.fillText(t,p.x,p.y-64)}
-for(const q of tirs){if(q.m){for(const [c,r] of [['rgba(120,90,255,.45)',11],['#6fc8ff',6],['#fff',3]]){ctx.fillStyle=c;ctx.beginPath();ctx.arc(q.x,q.y-18,r,0,7);ctx.fill()}continue}ctx.save();ctx.translate(Math.round(q.x),Math.round(q.y)-18);ctx.rotate(Math.atan2(q.vy,q.vx));
+for(const q of tirs){if(q.col){const R=q.vague?1:.5;ctx.globalAlpha=.35;ctx.fillStyle=q.col;ctx.beginPath();ctx.arc(q.x,q.y-18,16*R,0,7);ctx.fill();ctx.globalAlpha=1;ctx.beginPath();ctx.arc(q.x,q.y-18,9*R,0,7);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(q.x,q.y-18,4*R,0,7);ctx.fill();continue}if(q.m){for(const [c,r] of [['rgba(120,90,255,.45)',11],['#6fc8ff',6],['#fff',3]]){ctx.fillStyle=c;ctx.beginPath();ctx.arc(q.x,q.y-18,r,0,7);ctx.fill()}continue}ctx.save();ctx.translate(Math.round(q.x),Math.round(q.y)-18);ctx.rotate(Math.atan2(q.vy,q.vx));
   ctx.fillStyle='#6b4425';ctx.fillRect(-10,-1,18,2);ctx.fillStyle='#e8e8ee';ctx.fillRect(8,-2,5,4);ctx.fillStyle='#c94b3a';ctx.fillRect(-12,-3,4,6);ctx.restore()}}
 document.getElementById('atk').addEventListener('pointerdown',e=>{e.preventDefault();attaque()});
 
@@ -389,32 +409,45 @@ const fly=[];for(let i=0;i<9;i++)fly.push({x:rr(700,1200),y:rr(520,900),a:rr(0,6
 // ---------- ZONE DE COMBAT : la Forêt Sauvage
 const ZW=1280,ZH=960;
 const ZONES=[null,
- {nom:'Forêt Sauvage',teinte:'rgba(10,45,35,.32)',t:1,hp:8,att:10,v:45,xp:10},
- {nom:'Bois des Brumes',teinte:'rgba(25,40,110,.42)',t:2,hp:14,att:15,v:52,xp:20},
- {nom:'Terres Brûlées',teinte:'rgba(120,40,0,.42)',t:3,hp:22,att:20,v:60,xp:30},
- {nom:'Antre des Rois Slimes',teinte:'rgba(50,10,70,.52)',boss:true,att:30,v:40,xp:200},
- {nom:'Zone 1',teinte:'rgba(90,120,20,.14)',t:1,hp:10,att:12,v:48,xp:15},
- {nom:"Plaine de l'Aube",teinte:'rgba(150,190,60,.10)',t:1,mix:[1,4],hp:8,att:8,v:42,xp:8,s:0,n:7},
+ {nom:'Forêt Sauvage',teinte:'rgba(10,45,35,.32)',t:1,hp:8,att:9,v:45,xp:5,or:2,niv:1},
+ {nom:'Bois des Brumes',teinte:'rgba(25,40,110,.42)',t:2,hp:12,att:11,v:52,xp:7,or:3,niv:2},
+ {nom:'Terres Brûlées',teinte:'rgba(120,40,0,.42)',t:3,hp:16,att:14,v:60,xp:10,or:4,niv:3},
+ {nom:'Antre des Rois Slimes',teinte:'rgba(50,10,70,.52)',boss:true,att:20,v:40,xp:45,orb:60,niv:4},
+ {nom:'Zone 1',teinte:'rgba(90,120,20,.14)',t:1,hp:10,att:13,v:48,xp:9,or:3,niv:3},
+ {nom:"Plaine de l'Aube",teinte:'rgba(150,190,60,.10)',t:1,mix:[1,4],hp:8,att:8,v:42,xp:5,or:2,s:0,n:7},
  {nom:'Hameau du Moulin',teinte:'rgba(210,170,90,.10)',paix:true,s:6,n:8,niv:1,
   pnj:[{x:760,y:560,nom:'Fermier Marcel',q:'pnj:fermier',hue:60}]},
- {nom:'Marais Brumeux',teinte:'rgba(40,95,75,.40)',t:2,mix:[2,7,8],hp:16,att:14,v:50,xp:22,s:7,n:9,niv:3,
+ {nom:'Marais Brumeux',teinte:'rgba(40,95,75,.40)',t:2,mix:[2,7,8],hp:16,att:14,v:50,xp:10,or:4,s:7,n:9,niv:3,
   pnj:[{x:780,y:640,nom:'Ermite Ombre',q:'pnj:sage',hue:250}]},
- {nom:'Cavernes de Cristal',teinte:'rgba(40,60,150,.45)',t:3,mix:[3,5],hp:26,att:22,v:58,xp:36,s:8,n:10,niv:5,
+ {nom:'Cavernes de Cristal',teinte:'rgba(40,60,150,.45)',t:3,mix:[3,5],hp:24,att:18,v:58,xp:14,or:6,s:8,n:10,niv:5,
   pnj:[{x:470,y:700,nom:'Mineuse Rosa',q:'pnj:mineuse',hue:320}]},
- {nom:'Citadelle du Roi Orc',teinte:'rgba(60,20,100,.52)',fin:true,t:6,mix:[6,9],hp:26,att:34,v:46,xp:300,s:9,niv:7}];
+ {nom:'Citadelle du Roi Orc',teinte:'rgba(60,20,100,.52)',fin:true,t:6,mix:[6,9],hp:32,att:22,v:46,xp:19,xpb:180,or:8,orb:150,s:9,niv:7}];
 ZONES.push(
- {nom:'Forêt des Sangliers',teinte:'rgba(20,75,30,.30)',t:10,mix:[10,10,7],hp:20,att:16,v:62,xp:26,s:5,n:12,niv:4,drop:{item:'defense',ico:'🦷',p:.45},
+ {nom:'Forêt des Sangliers',teinte:'rgba(20,75,30,.30)',t:10,mix:[10,10,7],hp:20,att:16,v:62,xp:12,or:5,s:5,n:12,niv:4,drop:{item:'defense',ico:'🦷',p:.45},
   pnj:[{x:760,y:640,nom:'Chasseur Hugo',q:'pnj:chasseur',hue:20}]},
- {nom:'Ruines Oubliées',teinte:'rgba(150,120,70,.25)',mix:[4,5,4],t:4,hp:24,att:19,v:55,xp:32,s:11,n:13,niv:6,
+ {nom:'Ruines Oubliées',teinte:'rgba(150,120,70,.25)',mix:[4,5,4],t:4,hp:28,att:20,v:55,xp:16,or:7,s:11,n:13,niv:6,
   pnj:[{x:480,y:620,nom:'Archéologue Livia',q:'pnj:archeo',hue:160}]},
- {nom:'Désert des Roches',teinte:'rgba(215,150,60,.30)',mix:[5,6,8],t:5,hp:34,att:25,v:60,xp:44,s:12,n:14,niv:8,
+ {nom:'Désert des Roches',teinte:'rgba(215,150,60,.30)',mix:[5,6,8],t:5,hp:36,att:24,v:60,xp:21,or:9,s:12,n:14,niv:8,
   pnj:[{x:790,y:600,nom:'Nomade Zara',q:'pnj:nomade',hue:330}]},
- {nom:"Volcan d'Ember",teinte:'rgba(160,45,10,.45)',fin:true,t:6,bt:5,bh:700,mix:[6,3],hp:40,att:36,v:48,xp:400,s:13,niv:10});
+ {nom:"Volcan d'Ember",teinte:'rgba(160,45,10,.45)',fin:true,t:6,bt:5,bh:700,mix:[6,3],hp:44,att:27,v:48,xp:27,xpb:280,or:11,orb:300,s:13,niv:10});
 ZONES[12].res={item:'fragment',ico:'🏺',idx:[1,4,6,9,12,14]};
 ZONES[13].res={item:'ambre',ico:'🔶',idx:[0,3,7,10,13,15]};
 ZONES[6].fx=[['ha',6],['fx',2]];ZONES[7].fx=[['ha',3],['gr',4],['de',2]];ZONES[8].fx=[['gr',3],['de',2]];ZONES[11].fx=[['de',4],['gr',3]];ZONES[12].fx=[['ha',4]];
 ZONES[6].res={item:'herbe',ico:'🌿',idx:[3,5,8,11,13,15]};
 ZONES[9].res={item:'cristal',ico:'💎',idx:[0,2,4,6,9,12,14,15]};
+// ===== ÉCHELLE DU MONDE : ordre de progression, niveau requis, monstres et force par zone =====
+const LADDER=[1,6,7,2,8,3,5,11,9,12,4,13,10,14];
+const NIVZ={1:1,6:3,7:6,2:9,8:12,3:15,5:18,11:21,9:24,12:27,4:30,13:33,10:36,14:40};
+const MIXZ={1:[1],6:[1,4],2:[2,2,7],8:[8,8,2],3:[3,4],11:[10,10,7],9:[5,3],12:[4,5,4],13:[5,6,9],10:[6,9],14:[6,3]};
+const MBZ=[1,6,2,8,3,5,11,9,12,13];
+const BRANCHE={1:'S',2:'S',3:'S',4:'S',5:'E',11:'E',12:'E',13:'E',14:'E',6:'W',7:'W',8:'W',9:'W',10:'W'};
+// force relative de chaque type de monstre : h=PV, a=attaque, x=XP
+const TM={1:{h:.9,a:.9,x:.9},2:{h:1,a:.95,x:1},3:{h:1.1,a:1.05,x:1.1},4:{h:1.2,a:1.05,x:1.15},5:{h:1.35,a:1.1,x:1.3},6:{h:1.5,a:1.15,x:1.45},7:{h:.8,a:1.2,x:1},8:{h:.9,a:1.25,x:1.1},9:{h:1,a:1.35,x:1.25},10:{h:1.4,a:1,x:1.2}};
+LADDER.forEach((z,i)=>{const Z=ZONES[z],lv=NIVZ[z],dr=2+((lv-1)>>1)+Math.min(5,lv>>3);
+  Z.niv=lv;Z.pre=i?LADDER[i-1]:0;Z.dr=dr;Z.bniv=i<LADDER.length-1?NIVZ[LADDER[i+1]]:lv;if(MIXZ[z])Z.mix=MIXZ[z];
+  Z.hp=Math.round(5*dr);Z.att=Math.round(6+2*lv);Z.xp=6*lv+8;Z.or=Math.round(1.5+.6*lv);
+  if(Z.fin||Z.boss){Z.xpb=25*lv;Z.orb=10*lv}else if(MBZ.includes(z)){Z.mb=1;Z.xpb=15*lv;Z.orb=6*lv}if(Z.boss)Z.xp=20*lv});
+ZONES[5].nom="Plaines de l'Est";
 let ZL=1280,ZT=960;
 const EW=3600,EH=2400,EY=1200,RY=DOORY+144;
 function carteEst(){
@@ -434,8 +467,7 @@ function carteEst(){
   return CARTES[5]={g,e,so};
 }
 const PONTE_EST=[];for(let x=420;x<EW-150;x+=280)for(const y of [420,680,940,1460,1720,1980])PONTE_EST.push([x+(y%3)*25,y]);
-const QUETES=[{z:1,but:15,or:50,xp:150,nom:'15 slimes verts'},{z:2,but:15,or:100,xp:300,nom:'15 slimes bleus'},
- {z:3,but:15,or:200,xp:500,nom:'15 slimes de feu'},{z:4,but:3,or:500,xp:1000,nom:'les 3 boss slimes'}];
+const QUETES=[];
 let zg,zents,zsol,zn=1,foes=[],php=5,hurt=0,frappe=false,or=0,nodes=[];
 const CARTES=[];
 // ---------- FAMILIERS
@@ -460,46 +492,65 @@ function critUpd(c,dt){
 }
 function dropQ(f){const dr=ZONES[zn].drop;if(dr&&Math.random()<dr.p){bag2[dr.item]=(bag2[dr.item]||0)+1;flotte(f.x,f.y-58,'+1 '+dr.ico,'#9fffa0')}}
 // ---------- QUÊTES DES PNJ : histoire principale (★) et quêtes annexes
-const NPCN={garde:'Garde Aldric',fermier:'Fermier Marcel',sage:'Ermite Ombre',mineuse:'Mineuse Rosa',chasseur:'Chasseur Hugo',archeo:'Archéologue Livia',nomade:'Nomade Zara'};
+const NPCN={chef:'le chef de guilde',garde:'Garde Aldric',fermier:'Fermier Marcel',sage:'Ermite Ombre',mineuse:'Mineuse Rosa',chasseur:'Chasseur Hugo',archeo:'Archéologue Livia',nomade:'Nomade Zara'};
 const OBJN={herbe:'herbes de lune',cristal:'cristaux',gel:'gel',defense:'défenses',fragment:'fragments',ambre:'ambre'};
 const ICOB={herbe:'🌿',cristal:'💎',defense:'🦷',fragment:'🏺',ambre:'🔶'};
 const objTxt=()=>Object.keys(ICOB).map(k=>ICOB[k]+(bag2[k]||0)).join(' ');
-const QS=[
- {id:'h1',npc:'garde',hist:1,titre:'Monstres affolés',dit:"Des gobelins et des slimes attaquent les fermes de la Plaine de l'Aube. Élimine-en 8 pour calmer la région.",fini:"Merci ! Les fermiers vont enfin dormir tranquilles.",type:'kill',z:6,n:8,or:80,xp:120,pts:1},
- {id:'h2',npc:'garde',rend:'fermier',req:'h1',hist:1,titre:'Un message pour Marcel',dit:"Va au Hameau du Moulin, au nord de la Plaine, et préviens le fermier Marcel : quelque chose s'éveille au nord.",fini:"Un message du garde ? Hmm... Ce que je craignais.",type:'talk',or:30,xp:60,pts:0},
- {id:'h3',npc:'fermier',rend:'sage',req:'h2',hist:1,titre:"L'Ermite du marais",dit:"Seul l'Ermite Ombre peut t'aider. Il vit dans le Marais Brumeux, plus au nord (niveau 3 conseillé).",fini:"Je t'attendais, jeune aventurier. Le Roi Orc se réveille...",type:'talk',or:50,xp:100,pts:0},
- {id:'h4',npc:'sage',req:'h3',hist:1,titre:'Purger le marais',dit:"Ses créatures (plantes carnivores, slimes) infestent le marais. Tue-en 10 pour affaiblir son emprise.",fini:"Le marais respire de nouveau. Bien joué.",type:'kill',z:8,n:10,or:150,xp:300,pts:2},
- {id:'h5',npc:'sage',req:'h4',hist:1,titre:"Cristaux d'éveil",dit:"Rapporte-moi 6 cristaux des Cavernes de Cristal : ils briseront le sort du Roi.",fini:"Parfait. Leur éclat va protéger ton âme.",type:'collect',item:'cristal',n:6,or:200,xp:400,pts:2},
- {id:'h6',npc:'sage',req:'h5',hist:1,titre:'Le Roi Orc',dit:"Entre dans la Citadelle au bout des cavernes (niveau 7) et vaincs le Roi Orc !",fini:"Le Roi Orc est vaincu ! Le royaume est sauvé, héros !",type:'kill',z:10,n:1,or:600,xp:1000,pts:3},
- {id:'a1',npc:'fermier',titre:'Herbes de lune',dit:"Ramasse 5 herbes de lune (✨) dans la Plaine de l'Aube pour mes remèdes.",fini:"Merci, mes bêtes vont guérir !",type:'collect',item:'herbe',n:5,or:60,xp:100,pts:0},
- {id:'a2',npc:'fermier',titre:'Gelée pour la tarte',dit:"Ma tarte spéciale demande 6 gels de slime. Tu en as ?",fini:"Délicieux ! Tiens, pour ta peine.",type:'collect',item:'gel',n:6,or:70,xp:90,pts:0},
- {id:'a3',npc:'garde',titre:"Les ruines de l'Est",dit:"On parle d'anciennes ruines tout à l'est de la Zone 1. Va voir et reviens me le dire.",fini:"Des ruines ? Fascinant ! Voici ta récompense.",type:'explore',or:120,xp:200,pts:1},
- {id:'a4',npc:'mineuse',titre:'Cristaux pour Rosa',dit:"Les cristaux brillent dans la caverne. Rapporte-m'en 4, je les vends bien !",fini:"Superbe qualité ! Voilà ton dû.",type:'collect',item:'cristal',n:4,or:140,xp:250,pts:0},
- {id:'c1',npc:'chasseur',titre:'Chasse aux sangliers',dit:"Les sangliers ravagent la forêt. Abats-en 10 et je t'offre un renard apprivoisé !",fini:'Bravo ! Prends ce renard, il te suivra partout.',type:'kill',z:11,n:10,or:200,xp:450,pts:1,fam:'fox'},
- {id:'c2',npc:'chasseur',req:'c1',titre:'Défenses de trophée',dit:'Rapporte-moi 6 défenses de sanglier pour mon mur de trophées.',fini:'Magnifiques trophées !',type:'collect',item:'defense',n:6,or:260,xp:500,pts:1},
- {id:'b1',npc:'archeo',titre:'Fragments anciens',dit:"Ramasse 5 fragments d'amphore (🏺) dans les ruines.",fini:'Fascinant ! Ils datent de plusieurs siècles.',type:'collect',item:'fragment',n:5,or:300,xp:600,pts:1},
- {id:'b2',npc:'archeo',req:'b1',titre:'Gardiens des ruines',dit:'Des orcs gardent le site. Tue-en 12 pour qu\'on puisse fouiller.',fini:'Le site est sûr, merci !',type:'kill',z:12,n:12,or:350,xp:700,pts:2},
- {id:'d1',npc:'nomade',titre:'Ambre du désert',dit:'Ramasse 5 morceaux d\'ambre (🔶) dans le Désert des Roches. Je te donne un tétras apprivoisé.',fini:'Quelle beauté ! Ton tétras est à toi.',type:'collect',item:'ambre',n:5,or:400,xp:800,pts:1,fam:'grouse'},
- {id:'d2',npc:'nomade',req:'d1',titre:"Tempête d'orcs",dit:'Des orcs et des plantes pillent les caravanes. Élimine-en 12.',fini:'Les routes sont sûres. Merci, héros.',type:'kill',z:13,n:12,or:450,xp:900,pts:2},
- {id:'b3',npc:'archeo',req:'b2',hist:1,titre:'Le Seigneur de guerre',dit:"Entre dans le Volcan d'Ember (niveau 10) et vaincs le Seigneur de guerre orc !",fini:'Le Seigneur de guerre est tombé ! Prends ce cerf sacré.',type:'kill',z:14,n:1,or:1000,xp:2000,pts:4,fam:'deer'},
- {id:'a5',npc:'mineuse',titre:'Nettoyer les cavernes',dit:"Orcs et slimes de feu bloquent la mine. Tue-en 10 dans les Cavernes de Cristal.",fini:"La mine est libre, merci !",type:'kill',z:9,n:10,or:200,xp:400,pts:1}];
+const QD=[
+ {z:1,id:'k1a',titre:'Slimes de la forêt',type:'kill',n:10,t:1,cible:'slimes verts'},
+ {z:1,id:'c1a',titre:'Gelée collante',type:'collect',n:6,item:'gel'},
+ {z:6,id:'k6a',titre:'Gobelins de la plaine',type:'kill',n:10,t:4,cible:'gobelins'},
+ {z:6,id:'c6a',titre:'Herbes de lune',type:'collect',n:5,item:'herbe'},
+ {z:7,id:'c7a',titre:'Gelée pour la tarte',type:'collect',n:8,item:'gel'},
+ {z:7,id:'c7b',titre:'Remèdes du fermier',type:'collect',n:6,item:'herbe'},
+ {z:2,id:'k2a',titre:'Slimes des brumes',type:'kill',n:12,t:2,cible:'slimes bleus'},
+ {z:2,id:'k2b',titre:'Plantes des brumes',type:'kill',n:10,t:7,cible:'plantes'},
+ {z:8,id:'k8a',titre:'Plantes du marais',type:'kill',n:12,t:8,cible:'plantes carnivores'},
+ {z:8,id:'k8b',titre:'Slimes du marais',type:'kill',n:10,t:2,cible:'slimes bleus'},
+ {z:3,id:'k3a',titre:'Slimes de feu',type:'kill',n:12,t:3,cible:'slimes de feu'},
+ {z:3,id:'k3b',titre:'Gobelins brûlés',type:'kill',n:10,t:4,cible:'gobelins'},
+ {z:5,id:'k5a',titre:'Nettoyer les plaines',type:'kill',n:20,cible:'monstres'},
+ {z:5,id:'c5a',titre:'Gelée des plaines',type:'collect',n:10,item:'gel'},
+ {z:11,id:'k11a',titre:'Chasse aux sangliers',type:'kill',n:12,t:10,cible:'sangliers',fam:'fox'},
+ {z:11,id:'c11a',titre:'Défenses de trophée',type:'collect',n:6,item:'defense'},
+ {z:9,id:'c9a',titre:'Cristaux pour Rosa',type:'collect',n:6,item:'cristal'},
+ {z:9,id:'k9a',titre:'Orcs des cavernes',type:'kill',n:12,t:5,cible:'orcs'},
+ {z:12,id:'c12a',titre:'Fragments anciens',type:'collect',n:6,item:'fragment'},
+ {z:12,id:'k12a',titre:'Gardiens des ruines',type:'kill',n:12,cible:'gardiens'},
+ {z:4,id:'b4a',titre:'Les Rois Slimes',type:'kill',n:3,boss:1,cible:'rois slimes'},
+ {z:13,id:'c13a',titre:'Ambre du désert',type:'collect',n:6,item:'ambre',fam:'grouse'},
+ {z:13,id:'k13a',titre:"Tempête d'orcs",type:'kill',n:12,t:6,cible:'orcs'},
+ {z:10,id:'k10a',titre:'Sbires du Roi Orc',type:'kill',n:10,cible:'sbires'},
+ {z:10,id:'b10a',titre:'Le Roi Orc',type:'kill',n:1,boss:1,cible:'le Roi Orc'},
+ {z:1,id:'m1',titre:'Le Gros Slime',type:'kill',n:1,boss:1,mini:1,cible:'le Gros Slime vert'},
+ {z:6,id:'m6',titre:'Le Chef gobelin',type:'kill',n:1,boss:1,mini:1,cible:'le Chef gobelin'},
+ {z:2,id:'m2',titre:'Le Roi des brumes',type:'kill',n:1,boss:1,mini:1,cible:'le Roi des brumes'},
+ {z:8,id:'m8',titre:'La Plante géante',type:'kill',n:1,boss:1,mini:1,cible:'la Plante géante'},
+ {z:3,id:'m3',titre:'Le Gobelin enflammé',type:'kill',n:1,boss:1,mini:1,cible:'le Gobelin enflammé'},
+ {z:5,id:'m5',titre:'Le Seigneur des plaines',type:'kill',n:1,boss:1,mini:1,cible:'le Seigneur des plaines'},
+ {z:11,id:'m11',titre:'Le Sanglier ancestral',type:'kill',n:1,boss:1,mini:1,cible:'le Sanglier ancestral'},
+ {z:9,id:'m9',titre:'Le Gardien des cristaux',type:'kill',n:1,boss:1,mini:1,cible:'le Gardien des cristaux'},
+ {z:12,id:'m12',titre:'Le Colosse des ruines',type:'kill',n:1,boss:1,mini:1,cible:'le Colosse des ruines'},
+ {z:13,id:'m13',titre:'Le Chef de la tempête',type:'kill',n:1,boss:1,mini:1,cible:'le Chef de la tempête'},
+ {z:14,id:'k14a',titre:'Gardes du volcan',type:'kill',n:10,cible:'gardes'},
+ {z:14,id:'b14a',titre:'Le Seigneur de guerre',type:'kill',n:1,boss:1,cible:'le Seigneur de guerre',fam:'deer'}];
+const QS=QD.map(q=>{const lv=ZONES[q.z].niv,b=!!q.boss;
+  return Object.assign({npc:'chef',hist:b,or:Math.round(lv*(b?25:10)+10),xp:Math.round(lv*(b?(q.mini?40:56):28)),
+    dit:q.type==='kill'?'Élimine '+q.n+' '+q.cible+' ('+ZONES[q.z].nom+').':'Rapporte '+q.n+' '+OBJN[q.item]+'.'},q)});
 const qe=id=>(QSt[id]||{}).e||0;
 const qdispo=q=>!q.req||qe(q.req)===3;
 const have=i=>i==='gel'?gel:(bag2[i]||0);
 function take(i,n){if(i==='gel')gel-=n;else bag2[i]=(bag2[i]||0)-n}
 function qprog(q){return q.type==='kill'?Math.min(q.n,(QSt[q.id]||{}).n||0):q.type==='collect'?Math.min(q.n,have(q.item)):0}
-function qTue(){for(const q of QS)if(q.type==='kill'&&qe(q.id)===1&&q.z===zn){const s=QSt[q.id];if(++s.n>=q.n)s.e=2}}
+function qTue(f){for(const q of QS)if(q.type==='kill'&&qe(q.id)===1&&q.z===zn&&(!q.t||q.t===f.t)&&!!q.boss===!!f.boss){const s=QSt[q.id];if(++s.n>=q.n)s.e=2}}
+const nettoyage=()=>{const q=QS.find(q=>q.z===zn&&q.boss&&qe(q.id)===1);return !!q&&niv>=ZONES[zn].bniv};
+const qPret=()=>QS.some(q=>qe(q.id)===2||qe(q.id)===1&&q.type==='collect'&&qprog(q)>=q.n);
 function qsTexte(){
-  const q=QS.find(q=>qe(q.id)===1||qe(q.id)===2);if(!q)return '';
-  if(qe(q.id)===2)return '★ Va voir '+NPCN[q.rend||q.npc];
-  if(q.type==='kill')return q.titre+' '+qprog(q)+'/'+q.n;
-  if(q.type==='collect')return q.titre+' '+qprog(q)+'/'+q.n;
-  return q.titre}
-function marque(p){
-  if(!p.q||!p.q.startsWith('pnj:'))return '';const id=p.q.slice(4);
-  if(QS.some(q=>(q.rend||q.npc)===id&&qe(q.id)===2||q.type==='collect'&&q.npc===id&&qe(q.id)===1&&have(q.item)>=q.n))return '❓';
-  if(QS.some(q=>q.npc===id&&qdispo(q)&&qe(q.id)===0))return '❗';
-  return ''}
+  if(qPret())return '★ Retourne voir le chef de guilde';
+  const a=QS.find(q=>qe(q.id)===1);if(!a)return '';
+  const r=scene==='zone'&&zn===a.z&&a.boss?foes.filter(f=>!f.boss&&f.hp>0).length:0;
+  return r?'Tue tous les monstres : '+r+' restants':a.titre+' '+qprog(a)+'/'+a.n}
+function marque(p){return ''}
 function majLieu(){if(scene==='zone')infoZone();else if(scene==='out')setPlace('Village du Chêne',quete()||'Cherche la guilde')}
 function carte(n){
   if(CARTES[n])return CARTES[n];
@@ -522,9 +573,11 @@ function carte(n){
 }
 function freeZone(x,y){return x>(zn===5?8:80)&&x<ZL-80&&y>130&&y<ZT-10&&!zsol.some(s=>x+6>s.x&&x-6<s.x+s.w&&y>s.y&&y-5<s.y+s.h)}
 const Q={i:0,etat:0,n:0}; // 0 à prendre, 1 en cours, 2 à rendre, 3 tout fini
-const quete=()=>Q.etat===1?'Quête '+(Q.i+1)+' : '+Q.n+'/'+QUETES[Q.i].but:Q.etat===2?'Retourne voir le maître':qsTexte()||(Q.etat===3?'Quêtes terminées ★':'');
-const ouverte=n=>n===1||Q.i>=n-1;
-const pvMax=()=>80+20*niv+10*ptsPV+(armure?50:0),pmMax=()=>50+10*ptsPM,degats=()=>2+((niv-1)/2|0)+(forge[P.arme-1]||0)+(famAct==='boar'?2:0);
+const zoneFaite=z=>!z||QS.filter(q=>q.z===z).every(q=>qe(q.id)===3);
+const acces=n=>{const Z=ZONES[n];if(niv<Z.niv)return '🔒 Niveau '+Z.niv+' requis';if(Z.pre&&!zoneFaite(Z.pre))return '🔒 Finis les quêtes : '+ZONES[Z.pre].nom;return ''};
+const quete=()=>qsTexte()||(QS.every(q=>qe(q.id)===3)?'Quêtes terminées ★':'Va voir le chef de guilde');
+const chefMarque=()=>qPret()?'?':QS.some(q=>qe(q.id)===0&&!acces(q.z))?'!':'Chef';
+const pvMax=()=>80+20*niv+5*ptsPV+(armure?50:0),pmMax=()=>50+5*ptsPM,degats=()=>Math.round((P.arme===2?DA:DE)[tierArme()]*(famAct==='boar'?1.1:1));
 function infoZone(){setPlace(ZONES[zn].nom,quete())}
 const PONTE=[[420,420],[860,360],[640,300],[300,500],[1040,460],[760,600],[520,640],[900,520],[200,420],[560,240],[760,230],[1080,300],[1100,720],[420,760],[860,780],[220,780]];
 const slime=([x,y],t,hp,boss)=>({t,x,y,hp,max:hp,boss,cd:.6,touche:0,mort:0,run:false,d:0,compte:false,p:[x,y]});
@@ -535,10 +588,13 @@ function enterZone(n,haut,pos){transition(()=>{const c=n===5?carteEst():carte(n)
   if(ZONES[n].paix)php=pvMax();
   crit=[];for(const [k,nb] of (ZONES[n].fx||[]))for(let i=0;i<nb;i++)for(let t=0;t<30;t++){const x=80+Math.random()*(ZL-160),y=160+Math.random()*(ZT-260);if(freeZone(x,y)){crit.push({k,x,y,d:0,mv:false,tm:Math.random()*3,vx:0,vy:0,t:Math.random()*5,fl:0});break}}
   nodes=ZONES[n].res?ZONES[n].res.idx.map(i=>({x:PONTE[i][0],y:PONTE[i][1]+20,item:ZONES[n].res.item,ico:ZONES[n].res.ico,dispo:0})):[];
-  foes=ZONES[n].paix?[]:ZONES[n].fin?[slime([640,380],ZONES[n].bt||6,ZONES[n].bh||420,true)].concat(PONTE.slice(0,6).map((p,i)=>slime(p,ZONES[n].mix[i%2],ZONES[n].hp)))
-    :ZONES[n].boss?[slime([380,400],1,60,true),slime([640,300],2,80,true),slime([900,400],3,100,true)]
-    :PONTE.map((p,i)=>slime(p,ZONES[n].mix?ZONES[n].mix[i%ZONES[n].mix.length]:ZONES[n].t,ZONES[n].hp));
-  if(n===5)foes=PONTE_EST.map(p=>{const t=p[0]<1400?1:p[0]<2500?2:3;return slime(p,t,[0,10,16,24][t])});
+  const hpT=(n,t)=>Math.round(ZONES[n].hp*(TM[t]||{h:1}).h),dr=ZONES[n].dr;
+  foes=ZONES[n].paix?[]:ZONES[n].fin?[slime([640,380],ZONES[n].bt||6,Math.round(dr*(n===14?40:30)),true)].concat(PONTE.slice(0,6).map((p,i)=>slime(p,ZONES[n].mix[i%2],hpT(n,ZONES[n].mix[i%2]))))
+    :ZONES[n].boss?[slime([380,400],1,Math.round(dr*12),true),slime([640,300],2,Math.round(dr*14),true),slime([900,400],3,Math.round(dr*16),true)]
+    :PONTE.map((p,i)=>{const t=ZONES[n].mix?ZONES[n].mix[i%ZONES[n].mix.length]:ZONES[n].t;return slime(p,t,hpT(n,t))});
+  if(n===5)foes=PONTE_EST.map(p=>{const b=p[0]<1400?0:p[0]<2500?1:2,t=[4,8,9][b];return slime(p,t,Math.round(hpT(5,t)*[.85,1,1.2][b]))});
+  if(ZONES[n].mb){const mt=n===5?9:ZONES[n].mix[ZONES[n].mix.length-1];foes.push(slime(n===5?PONTE_EST[PONTE_EST.length>>1]:[640,380],mt,Math.round(dr*14),true))}
+  for(const f of foes)if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});
   foes=peuple(n,foes);
   infoZone()})}
 function leaveZone(){transition(()=>{scene='out';P.x=928;P.y=WH-70;P.dir=3;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')})}
@@ -549,37 +605,44 @@ function sorties(){
       else if(Zc.s)enterZone(Zc.s,true);
       else transition(()=>{scene='out';P.x=64;P.y=RY;P.dir=2;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')})}
     else if(Zc.n&&P.y<150&&Math.abs(P.x-640)<60){
-      const nx=ZONES[Zc.n];
-      if(niv>=(nx.niv||1))enterZone(Zc.n);
-      else{P.y=152;setPlace(Zc.nom,'🔒 Niveau '+nx.niv+' requis')}}
+      const bl=acces(Zc.n);
+      if(!bl)enterZone(Zc.n);
+      else{P.y=152;setPlace(Zc.nom,bl)}}
     return}
-  if(zn===5){if(P.x>EW-90&&Math.abs(P.y-EY)<80){if(niv>=4)enterZone(11);else{P.x=EW-92;setPlace('Zone 1','🔒 Niveau 4 requis')}return}if(P.x<24&&Math.abs(P.y-EY)<70)transition(()=>{scene='out';P.x=WW-60;P.y=RY;P.dir=1;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')});return}
+  if(zn===5){if(P.x>EW-90&&Math.abs(P.y-EY)<80){{const bl=acces(11);if(!bl)enterZone(11);else{P.x=EW-92;setPlace(ZONES[5].nom,bl)}}return}if(P.x<24&&Math.abs(P.y-EY)<70)transition(()=>{scene='out';P.x=WW-60;P.y=RY;P.dir=1;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')});return}
   if(P.y>ZH-30&&Math.abs(P.x-640)<60){if(zn>1)enterZone(zn-1,true);else leaveZone()}
   else if(zn<4&&P.y<150&&Math.abs(P.x-640)<60){
-    if(ouverte(zn+1))enterZone(zn+1);
-    else{P.y=152;setPlace(ZONES[zn].nom,'🔒 Termine la quête '+zn)}}
+    {const bl=acces(zn+1);if(bl){P.y=152;setPlace(ZONES[zn].nom,bl)}else enterZone(zn+1)}}
 }
-function blesse(f,n){f.hp-=n;f.touche=.25;flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:5000);const po=Math.round((f.boss?50:2*((f.t-1)%3+1))*(famAct==='fox'?1.25:1));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if(zn===4&&f.boss&&!arba&&!coffre&&foes.every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.round(ZONES[zn].xp*(famAct==='grouse'?1.25:1)));
-  if(Q.etat===1&&QUETES[Q.i].z===zn&&++Q.n>=QUETES[Q.i].but)Q.etat=2;qTue();infoZone()}}
+function dmgArme(f){const t=tierArme();let d=degats(),crit=false;
+  if(t>=5&&Math.random()<(t>=6?.25:.15)){d*=2;crit=true}
+  if(t>=3)php=Math.min(pvMax(),php+Math.round(pvMax()*.03));
+  if(crit)flotte(f.x,f.y-54,'CRITIQUE !','#ffd75e');
+  return d}
+function blesse(f,n){f.hp-=n;f.touche=.25;flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:5000);const zz=ZONES[zn],sc=Math.max(.1,1-.2*Math.max(0,niv-zz.niv-2)),tx=f.boss?1:(TM[f.t]||{x:1}).x,po=Math.max(1,Math.round((f.boss?(zz.orb||50):(zz.or||2))*sc*(famAct==='fox'?1.25:1)));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if(zn===4&&f.boss&&!arba&&!coffre&&foes.every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.max(1,Math.round((f.boss&&zz.xpb?zz.xpb:zz.xp)*tx*sc*(famAct==='grouse'?1.25:1))));
+  qTue(f);infoZone()}}
 function combat(dt){
   hurt=Math.max(0,hurt-dt);
+  if(nettoyage()&&foes.every(f=>f.boss||f.hp<=0)&&foes.some(f=>f.boss&&f.retour===Infinity)){
+    for(const f of foes)if(f.boss&&f.retour===Infinity)Object.assign(f,{hp:f.max,mort:0,compte:false,retour:0,cd:.6,x:f.p[0],y:f.p[1],saut:0});
+    flotte(P.x,P.y-80,'Le boss apparaît !','#ff6a5a',2);son(90)}
   const coup=P.arme===1&&P.atk>=.2;
   for(const f of foes){
     if(f.hp<=0){
-      f.mort+=dt;if(Date.now()>=f.retour&&f.mort>1&&Math.hypot(f.p[0]-P.x,f.p[1]-P.y)>200)Object.assign(f,slime(f.p,f.t,f.max,f.boss));
+      f.mort+=dt;if(Date.now()>=f.retour&&f.mort>1&&Math.hypot(f.p[0]-P.x,f.p[1]-P.y)>200&&(f.boss||!nettoyage())){if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});else Object.assign(f,slime(f.p,f.t,f.max,f.boss))}
       continue}
     f.cd-=dt;f.touche=Math.max(0,f.touche-dt);
     if(f.boss){
       if(f.saut>0){f.saut-=dt;if(f.saut<=0){if(freeZone(f.cx,f.cy)){f.x=f.cx;f.y=f.cy}son(90);
-          if(Math.hypot(P.x-f.cx,P.y-f.cy)<48&&!hurt){php-=40;hurt=.8;flotte(P.x,P.y-50,'-40','#ff6a5a');if(php<=0)leaveZone()}}continue}
+          if(Math.hypot(P.x-f.cx,P.y-f.cy)<48&&!hurt){const dg=Math.round(ZONES[zn].att*2);php-=dg;hurt=.8;flotte(P.x,P.y-50,'-'+dg,'#ff6a5a');if(php<=0)leaveZone()}}continue}
       f.attente=(f.attente??3)-dt;if(f.attente<=0&&Math.hypot(P.x-f.x,P.y-f.y)<300){f.attente=4+Math.random()*2;f.saut=.9;f.cx=P.x;f.cy=P.y;continue}}
     const dx=P.x-f.x,dy=P.y-f.y,d=Math.hypot(dx,dy)||1,gros=f.boss?26:0;
     if(coup&&!frappe){const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];
-      if(d<72+gros&&(d<30+gros||-(dx*vx+dy*vy)/d>.4)){blesse(f,degats());f.cd=Math.max(f.cd,.5);
+      if(d<72+gros&&(d<30+gros||tierArme()>=2||-(dx*vx+dy*vy)/d>.4)){blesse(f,dmgArme(f));f.cd=Math.max(f.cd,.5);
         const nx=f.x-dx/d*24,ny=f.y-dy/d*24;if(!f.boss&&freeZone(nx,ny)){f.x=nx;f.y=ny}continue}}
     f.run=d<(f.boss?260:210)&&d>30+gros&&!f.touche;f.d=Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):(dy<0?1:0);
     if(f.run){const v=ZONES[zn].v*dt,nx=f.x+dx/d*v,ny=f.y+dy/d*v;if(freeZone(nx,f.y))f.x=nx;if(freeZone(f.x,ny))f.y=ny}
-    if(d<=34+gros&&f.cd<=0&&!hurt){php-=ZONES[zn].att;hurt=.8;f.cd=1.3;infoZone();if(php<=0)leaveZone()}
+    if(d<=34+gros&&f.cd<=0&&!hurt){php-=Math.round(ZONES[zn].att*(f.boss?1.5:(TM[f.t]||{a:1}).a));hurt=.8;f.cd=1.3;infoZone();if(php<=0)leaveZone()}
   }
   frappe=coup;
 }
@@ -604,7 +667,7 @@ function drawMaitre(){
   const m=placeMaitre(),im=I.maitre,c=im.height;
   ctx.drawImage(im,((time*5|0)%(im.width/c))*c,0,c,c,Math.round(m.x-24),Math.round(m.y-48),48,48);
   ctx.font='bold 9px monospace';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#ffd75e';
-  ctx.fillText(Q.etat===0?'!':Q.etat===2?'?':'Maître',m.x,m.y-56);
+  ctx.fillText(chefMarque(),m.x,m.y-56);
   if(!pres()){parle=0;if(Math.hypot(P.x-m.x,P.y-m.y)>90)return;return}
   const lignes=[];let l='';
   for(const mot of (parle?Q.dit:'⚔️ pour parler').split(' ')){if((l+mot).length>26){lignes.push(l);l=''}l+=mot+' '}
@@ -624,14 +687,14 @@ function panneau(x,y,t){
 
 // ---------- INTERFACE : barres, cases, mini carte
 let niv=1,xp=0,potions=8,vu='';const $=i=>document.getElementById(i);
-function gagneXP(n){xp+=n;while(xp>=niv*100){xp-=niv*100;niv++;php=pvMax();flotte(P.x,P.y-60,'NIVEAU '+niv+' !','#ffd75e',2);son(660);setTimeout(()=>son(880),120)}}
+function gagneXP(n){xp+=n;while(xp>=niv*100){xp-=niv*100;niv++;points+=3;php=pvMax();flotte(P.x,P.y-60,'NIVEAU '+niv+' ! +3 pts','#ffd75e',2);son(660);setTimeout(()=>son(880),120)}}
 const ICO={potion:'🧪',epee:'🗡️',arc:'🏹'};
 const ARM=[null,'epee','arc'];
 function caseUse(id){
-  if(id==='potion'){if(potions&&php<pvMax()){potions--;php=Math.min(pvMax(),php+40);if(scene==='zone')infoZone()}}
+  if(id==='potion'){if(potions&&php<pvMax()){potions--;php=Math.min(pvMax(),php+Math.max(40,Math.round(pvMax()*.3)));if(scene==='zone')infoZone()}}
   else if(id&&P.atk<0&&(id!=='arc'||arba))P.arme=ARM.indexOf(id);
 }
-const contenu=(id,i)=>'<span>'+(i+1)+'</span>'+(id?ICO[id]+(id==='potion'?'<em>x'+potions+'</em>':''):'');
+const contenu=(id,i)=>'<span>'+(i+1)+'</span>'+(id?(id==='epee'||id==='arc'?'<i style="font-style:normal;filter:drop-shadow(0 0 4px '+colArme(id==='arc'?1:0)+')">'+ICO[id]+'</i>':ICO[id])+(id==='potion'?'<em>x'+potions+'</em>':''):'');
 for(let i=0;i<6;i++)$('s'+(i+1)).addEventListener('pointerdown',e=>{e.preventDefault();caseUse(barre[i])});
 addEventListener('keydown',e=>{const i=+e.key;if(i>=1&&i<=6&&!e.repeat)caseUse(barre[i-1])});
 function hud(){
@@ -654,16 +717,13 @@ function hud(){
 const opt={fleche:true,carte:true,petit:false};let ouvert='';
 function cible(){
   if(scene==='zone'&&zn===4&&coffre&&!arba)return[coffre.x,coffre.y,'Coffret'];
-  if(scene==='zone'&&zn>=6)return null;
-  const z=Q.etat===1?QUETES[Q.i].z:0; // 0 : retour au maître
-  if(scene==='zone'&&zn===5){if(Q.etat===1||Q.etat===2)return[0,EY,'Village']}
-  else if(Q.etat===3)return null;
-  if(scene==='in'){if(z)return[INDOOR_EXIT.x+INDOOR_EXIT.w/2,INDOOR_EXIT.y,'Sortir'];const m=placeMaitre();return[m.x,m.y,'Maître']}
-  if(scene==='out')return z?[928,WH,'Forêt']:[928,DOORY,'Guilde'];
-  if(zn<z&&zn!==5)return[640,130,ZONES[zn+1].nom];
-  if(zn>z&&zn!==5)return[640,ZH,'Retour'];
-  let c=null,min=1e9;for(const f of foes){const d=Math.hypot(f.x-P.x,f.y-P.y);if(f.hp>0&&d<min){min=d;c=[f.x,f.y,'Slime']}}
-  return c;
+  const pret=qPret(),act=QS.find(q=>qe(q.id)===1);
+  if(scene==='in'){if(act&&!pret)return[INDOOR_EXIT.x+INDOOR_EXIT.w/2,INDOOR_EXIT.y,'Sortir'];const m=placeMaitre();return[m.x,m.y,'Chef']}
+  if(!act||pret)return scene==='out'?[928,DOORY,'Guilde']:null;
+  if(scene==='out'){const b=BRANCHE[act.z];return b==='S'?[928,WH,'Forêt']:b==='E'?[WW,RY,'Est']:[0,RY,'Ouest']}
+  if(scene==='zone'&&zn===act.z){let c=null,min=1e9;const L=act.type==='collect'&&nodes.length?nodes.map(n=>({x:n.x,y:n.y,hp:1,nom:n.ico})):foes;
+    for(const f of L){const d=Math.hypot(f.x-P.x,f.y-P.y);if(f.hp>0&&d<min){min=d;c=[f.x,f.y,f.nom||'Cible']}}return c}
+  return null;
 }
 function majFleche(){
   const c=opt.fleche&&!ouvert&&cible();$('fleche').hidden=!c;if(!c)return;
@@ -681,7 +741,7 @@ function inventaire(p){
   const c=el('canvas','',el('div','perso',corps));c.width=48;c.height=48;
   const k=c.getContext('2d');k.imageSmoothingEnabled=false;k.drawImage(SPR[(P.arme===2?'walk2':'walk')+(armure?'_a':'')],8,136,48,56,3,0,42,49);
   const d=el('div','col',corps);
-  caseInv(d,ICO[ARM[P.arme]],'Arme équipée',null,true);
+  caseInv(d,ICO[ARM[P.arme]],'Arme équipée : '+TIERS[tierArme()].n[P.arme-1],null,true);
   for(const ic of ['🛡️','💍','📿','🎒'])caseInv(d,ic,'Vide');
   const droite=el('div','col',corps),sac=el('div','sac',droite),bas=el('div','sac barre',droite);
   const libres=['potion','epee'].concat(arba?['arc']:[]).filter(id=>!barre.includes(id)&&(id!=='potion'||potions));
@@ -700,41 +760,39 @@ function ouvrir(quoi){
   const maj=f=>()=>{f();vu='';ouvrir(quoi)};
   if(quoi==='opt'){
     const oui=v=>v?'OUI':'NON';txt('⚙️ PARAMÈTRES');
+    bt('🧪 TEST armes : palier '+Math.max(forge[0]||0,arba?forge[1]||0:0)+'/7 → '+TIERS[(Math.max(forge[0]||0,arba?forge[1]||0:0)+1)%8].n[0],maj(()=>{const t=(Math.max(forge[0]||0,arba?forge[1]||0:0)+1)%8;forge[0]=t;forge[1]=t;arba=true;if(!barre.includes('epee'))barre[barre.indexOf(null)]='epee';if(!barre.includes('arc'))barre[barre.indexOf(null)]='arc';gel=Math.max(gel,30);['herbe','defense','cristal','ambre','fragment'].forEach(k=>bag2[k]=Math.max(bag2[k]||0,5));or=Math.max(or,2000);php=pvMax()}));
     bt('Sons : '+oui(opt.son!==false),maj(()=>opt.son=opt.son===false));
     bt('Flèche de direction : '+oui(opt.fleche),maj(()=>opt.fleche=!opt.fleche));
     bt('Mini carte : '+oui(opt.carte),maj(()=>{opt.carte=!opt.carte;$('map').style.display=opt.carte?'':'none'}));
     bt('Petits boutons : '+oui(opt.petit),maj(()=>{opt.petit=!opt.petit;for(const i of ['atk','joy','slots'])$(i).style.zoom=opt.petit?.8:1}));
   }
   if(quoi==='pts'){p.innerHTML='';txt('📊 POINTS DE STATS : '+points);txt('PV max '+pvMax()+' · PM max '+pmMax());
-    bt('❤️ +10 PV',maj(()=>{if(points){points--;ptsPV++;php+=10}}));bt('🔷 +10 PM',maj(()=>{if(points){points--;ptsPM++;pm+=10}}));}
+    bt('❤️ +5 PV',maj(()=>{if(points){points--;ptsPV++;php+=5}}));bt('🔷 +5 PM',maj(()=>{if(points){points--;ptsPM++;pm+=5}}));}
   if(quoi==='opt')bt(sur?'⚠️ Touche encore pour TOUT effacer':'🗑️ Recommencer la partie',()=>{if(!sur){sur=true;ouvrir(quoi);return}efface=true;try{localStorage.removeItem(CLE)}catch(e){}location.reload()});
   if(quoi==='quetes'){p.className='shop';
     const el=(tag,cls,par,t)=>{const d=document.createElement(tag);d.className=cls;if(t!==undefined)d.textContent=t;par.appendChild(d);return d};
-    const tete=el('div','tete',p);el('span','',tete,'📜 MISSIONS DE LA GUILDE');el('button','x',tete,'✕').onclick=()=>ouvrir('');
+    const tete=el('div','tete',p);el('span','',tete,'📜 CHEF DE GUILDE · Niv. '+niv);el('button','x',tete,'✕').onclick=()=>ouvrir('');
     const agir=f=>()=>{f();setPlace('Guilde des Aventuriers',quete()||'Grande taverne');vu='';ouvrir('quetes')};
-    QUETES.forEach((q,i)=>{const fait=i<Q.i,ici=i===Q.i,l=el('div','mission'+(fait||ici?'':' bloque'),p),t=el('div','',l);
-      el('strong','',t,(i+1)+'. Tue '+q.nom);el('small','',t,ZONES[q.z].nom+' · '+q.or+' 🪙 · '+q.xp+' XP · 3 points');
-      if(fait)el('em','',l,'✓ Terminée');
-      else if(!ici)el('em','',l,'🔒');
-      else if(Q.etat===1)el('em','',l,Q.n+' / '+q.but);
-      else if(Q.etat===0)el('button','',l,'Accepter').onclick=agir(()=>{Q.etat=1;Q.n=0;son(500)});
-      else el('button','',l,'Réclamer').onclick=agir(()=>{or+=q.or;gagneXP(q.xp);points+=3;Q.i++;Q.etat=Q.i<QUETES.length?0:3;son(660)})});
+    const fin=(q,col)=>{if(col)take(q.item,q.n);QSt[q.id].e=3;or+=q.or;gagneXP(q.xp);son(660);flotte(P.x,P.y-60,'Quête terminée !','#ffd75e',2);if(q.fam)donneFam(q.fam)};
+    const faites=LADDER.filter(z=>!acces(z)&&zoneFaite(z)).length;
+    if(faites)el('div','mission',p,'✓ '+faites+' zone'+(faites>1?'s':'')+' terminée'+(faites>1?'s':''));
+    for(const z of LADDER){if(!acces(z)&&zoneFaite(z))continue;const Z=ZONES[z],bl=acces(z);
+      if(bl){const l=el('div','mission bloque',p),t=el('div','',l);el('strong','',t,'🔒 '+Z.nom+' · niv. '+Z.niv);el('small','',t,bl.slice(2));break}
+      const h=el('div','mission',p);el('strong','',h,'📍 '+Z.nom+' · niv. '+Z.niv);
+      for(const q of QS.filter(q=>q.z===z)){const e=qe(q.id),l=el('div','mission',p),t=el('div','',l);
+        el('strong','',t,(q.hist?'★ ':'')+q.titre+' · '+q.or+' 🪙 · '+q.xp+' XP');
+        el('small','',t,e===3?'✓ Terminée':q.boss?q.dit+' Niveau '+Z.bniv+' requis, après les autres quêtes. Tue d\'abord tous les monstres : le boss apparaît ensuite.':q.dit);
+        if(e===0){const b=el('button','',l,'Accepter');b.disabled=!!q.boss&&(niv<Z.bniv||QS.some(o=>o.z===z&&!o.boss&&qe(o.id)!==3));b.onclick=agir(()=>{QSt[q.id]={e:1,n:0};son(500)})}
+        else if(e===3)el('em','',l,'✓');
+        else if(q.type==='collect'){const b=el('button','',l,'Rendre '+qprog(q)+'/'+q.n);b.disabled=have(q.item)<q.n;b.onclick=agir(()=>{if(have(q.item)>=q.n)fin(q,true)})}
+        else if(e===2)el('button','',l,'Réclamer').onclick=agir(()=>fin(q,false));
+        else el('em','',l,qprog(q)+'/'+q.n)}
+      break}
     return}
   if(quoi.startsWith('pnj:')){const id=quoi.slice(4);p.className='shop';
     const el=(tag,cls,par,t)=>{const d=document.createElement(tag);d.className=cls;if(t!==undefined)d.textContent=t;par.appendChild(d);return d};
     const tete=el('div','tete',p);el('span','',tete,'💬 '+NPCN[id]);el('button','x',tete,'✕').onclick=()=>ouvrir('');
-    const agir=f=>()=>{f();majLieu();vu='';ouvrir(quoi)};
-    const liste=QS.filter(q=>q.npc===id&&qdispo(q)||q.rend===id&&qe(q.id)===2);
-    if(!liste.length)el('div','mission',p,"Je n'ai rien de plus à te confier pour l'instant.");
-    for(const q of liste){const e=qe(q.id),l=el('div','mission',p),t=el('div','',l),fin=(q.rend||q.npc)===id;
-      el('strong','',t,(q.hist?'★ ':'')+q.titre+' · '+q.or+' 🪙 · '+q.xp+' XP');
-      el('small','',t,e===0?q.dit:e===2&&fin?q.fini:e===2?'Va voir '+NPCN[q.rend]+'.':e===3?'✓ Terminée':q.type==='collect'?q.titre+' : '+qprog(q)+'/'+q.n+' '+OBJN[q.item]:q.dit);
-      if(e===0)el('button','',l,'Accepter').onclick=agir(()=>{QSt[q.id]={e:q.type==='talk'?2:1,n:0};son(500)});
-      else if(e===1&&q.type==='collect'){const b=el('button','',l,'Rendre '+qprog(q)+'/'+q.n);b.disabled=have(q.item)<q.n;b.onclick=agir(()=>{if(have(q.item)>=q.n){take(q.item,q.n);QSt[q.id].e=3;or+=q.or;gagneXP(q.xp);points+=q.pts||0;son(660);if(q.fam)donneFam(q.fam)}})}
-      else if(e===1)el('em','',l,q.type==='kill'?qprog(q)+'/'+q.n:'En cours');
-      else if(e===2&&fin)el('button','',l,'Réclamer').onclick=agir(()=>{QSt[q.id].e=3;or+=q.or;gagneXP(q.xp);points+=q.pts||0;son(660);flotte(P.x,P.y-60,'Quête terminée !','#ffd75e',2);if(q.fam)donneFam(q.fam)});
-      else if(e===2)el('em','',l,'→ '+NPCN[q.rend]);
-      else el('em','',l,'✓')}
+    el('div','mission',p,'Les contrats se prennent auprès du chef de guilde, à la taverne. Reviens me voir quand tu seras plus fort !');
     return}
   if(quoi==='fam'){p.className='shop';
     const el=(tag,cls,par,t)=>{const d=document.createElement(tag);d.className=cls;if(t!==undefined)d.textContent=t;par.appendChild(d);return d};
@@ -748,7 +806,7 @@ function ouvrir(quoi){
     if(famAct){const l=el('div','mission',p);el('button','',l,'Ranger mon familier').onclick=maj(()=>{famAct=null})}
     return}
   if(quoi==='jr'){txt('📜 JOURNAL DE QUÊTES');
-    for(const q of QS){if(!qdispo(q))continue;const e=qe(q.id);
+    for(const q of QS){if(acces(q.z))continue;const e=qe(q.id);
       txt((q.hist?'★ ':'• ')+q.titre+' — '+(e===3?'terminée':e===2?'va voir '+NPCN[q.rend||q.npc]:e===1?(q.type==='kill'||q.type==='collect'?qprog(q)+'/'+q.n:'en cours'):'à prendre chez '+NPCN[q.npc]))}
     txt('Objets : '+objTxt()+' · gel '+gel)}
   if(quoi==='shop'){p.className='shop';
@@ -756,16 +814,20 @@ function ouvrir(quoi){
     const tete=el('div','tete',p);el('span','',tete,'🛒 MARCHAND · '+or+' 🪙');el('button','x',tete,'✕').onclick=()=>ouvrir('');
     const grille=el('div','grille',p);
     for(const [ico,nom,info,prix,achat] of [
-      ['🧪','Potion','+40 PV · tu en as '+potions,20,()=>potions++],
-      ['🧪','5 potions','Lot moins cher',90,()=>potions+=5],
+      ['🧪','Potion','+30% PV · tu en as '+potions,20+niv,()=>potions++],
+      ['🧪','5 potions','Lot moins cher',90+4*niv,()=>potions+=5],
       ['🟢','Gel','Pour la forge · tu en as '+gel,8,()=>gel++],
       ['🫙','5 gels','Lot moins cher',35,()=>gel+=5]]){
       const b=el('button','produit',grille);el('i','',b,ico);el('strong','',b,nom);el('small','',b,info);el('em','',b,prix+' 🪙');
       b.disabled=or<prix;b.onclick=maj(()=>{if(or>=prix){or-=prix;achat();son(600)}})}
     return}
-  if(quoi==='forge'){txt('🔨 FORGE · 🪙 '+or+' · gel '+gel);
-    ['🗡️ Épée','🏹 Arbalète'].forEach((nom,i)=>{if(i&&!arba)return;const n=forge[i],po=50*(n+1),g=5*(n+1);
-      bt(n>=5?nom+' +5 (max)':nom+' +'+n+' → +'+(n+1)+' : '+po+' pièces, '+g+' gel',maj(()=>{if(n<5&&or>=po&&gel>=g){or-=po;gel-=g;forge[i]++;son(330)}}))})}
+  if(quoi==='forge'){txt('🔨 FORGE · 🪙 '+or+' · gel '+gel+' · niv. '+niv);
+    [0,1].forEach(i=>{if(i&&!arba)return;const t=Math.min(7,forge[i]||0),D=i?DA:DE,C=i?CAP_A:CAP_E;
+      txt((i?'🏹 ':'🗡️ ')+TIERS[t].n[i]+' · '+D[t]+' dégâts · '+C[t]);
+      if(t>=7){txt('✦ Palier maximum');return}
+      const N=TIERS[t+1],m=N.mat,ok=niv>=N.niv&&or>=N.or&&gel>=N.gel&&(!m||have(m[0])>=m[1]);
+      bt((niv<N.niv?'🔒 niv. '+N.niv+' · ':'⬆ ')+N.n[i]+' → '+D[t+1]+' dég. · '+N.or+'🪙 '+N.gel+' gel'+(m?' '+m[1]+' '+OBJN[m[0]]:'')+' · '+C[t+1],
+        maj(()=>{if(ok){or-=N.or;gel-=N.gel;if(m)take(m[0],m[1]);forge[i]=t+1;son(330);flotte(P.x,P.y-60,N.n[i]+' !',N.c,2)}}))})}
   bt('✖ Fermer',()=>ouvrir(''));
 }
 $('binv').onclick=()=>ouvrir(ouvert==='inv'?'':'inv');
@@ -776,7 +838,7 @@ $('bfam').onclick=()=>ouvrir(ouvert==='fam'?'':'fam');
 
 // ---------- PROGRESSION : points, mana, coffret, sauvegarde
 var famOwned=[],famAct=null,pet={x:0,y:0,d:0,mv:false,sc:'',t:0},crit=[],QSt={},bag2={herbe:0,cristal:0},points=0,ptsPV=0,ptsPM=0,pm=50,arba=false,coffre=null,armure=false,gel=0,forge=[0,0],barre=['potion','epee',null,null,null,null],repos=0,sur=false,efface=false;
-const DELAI=600000,CLE='guilde-foret-v1',FOES=[];let morts={};
+const DELAI=600000,CLE='guilde-foret-v2',FOES=[];let morts={};
 function peuple(n,neufs){
   if(!FOES[n]){FOES[n]=neufs;(morts[n]||[]).forEach((r,i)=>{if(r&&neufs[i])Object.assign(neufs[i],{hp:0,mort:99,compte:true,retour:r})})}
   for(const f of FOES[n])if(f.hp>0)Object.assign(f,{x:f.p[0],y:f.p[1],hp:f.max,cd:.6});
@@ -831,13 +893,13 @@ function step(dt){
       if(P.y<DOORY+22&&Math.abs(P.x-DOORX)<18&&P.y>=DOORY-2)enterGuild();
       // la porte : on laisse passer le long de la façade
       if(P.y>WH-28&&Math.abs(P.x-928)<40)enterZone(1);
-      if(P.x>WW-24&&Math.abs(P.y-RY)<45)enterZone(5);
-      if(P.x<24&&Math.abs(P.y-RY)<45)enterZone(6);
+      if(P.x>WW-24&&Math.abs(P.y-RY)<45){const bl=acces(5);if(!bl)enterZone(5);else{P.x=WW-30;setPlace('Village du Chêne',bl)}}
+      if(P.x<24&&Math.abs(P.y-RY)<45){const bl=acces(6);if(!bl)enterZone(6);else{P.x=30;setPlace('Village du Chêne',bl)}}
     }else if(scene==='zone'){
       combat(dt);sorties();
       for(const nd of nodes)if(Date.now()>=nd.dispo&&Math.hypot(P.x-nd.x,P.y-nd.y)<26){nd.dispo=Date.now()+40000;bag2[nd.item]=(bag2[nd.item]||0)+1;flotte(nd.x,nd.y-20,'+1 '+nd.ico,'#9fffa0');son(740);vu='';infoZone()}
       if(zn===5&&P.x>3380){const q=QS.find(q=>q.type==='explore'&&qe(q.id)===1);if(q){QSt[q.id].e=2;flotte(P.x,P.y-50,'Ruines découvertes !','#ffd75e',2);son(660);infoZone()}}
-      if(zn===4&&coffre&&!arba&&Math.hypot(P.x-coffre.x,P.y-coffre.y)<28){arba=true;coffre=null;setPlace(ZONES[4].nom,'🏹 Arbalète obtenue !')}
+      if(zn===4&&coffre&&!arba&&Math.hypot(P.x-coffre.x,P.y-coffre.y)<28){arba=true;forge[1]=Math.max(forge[1]||0,(forge[0]||0)-1);coffre=null;setPlace(ZONES[4].nom,'🏹 Arbalète obtenue !')}
     }else if(inRectP(P.x,P.y,INDOOR_EXIT))exitGuild();
   }
   tirer(dt);majFam(dt);if(scene==='zone')for(const c of crit)critUpd(c,dt);
@@ -889,7 +951,7 @@ function render(){
   }else if(scene==='zone'){
     let[cx,cy]=camFor(ZL,ZT);cx=Math.round(cx*s)/s;cy=Math.round(cy*s)/s;
     ctx.setTransform(s,0,0,s,-cx*s,-cy*s);ctx.drawImage(zg,0,0);
-    for(const e of zents.concat(famAct?[{pt:true,y:pet.y}]:[],crit.map(c=>({cr:c,y:c.y})),[{pl:true,y:P.y},{porte:true,x:zn===5?90:724,y:zn===5?EY-60:920,t2:zn===5?"← Village":zn>=6?(ZONES[zn].s?ZONES[ZONES[zn].s].nom+" ↓":"Village ↓"):zn>1?ZONES[zn-1].nom+" ↓":"Village ↓"}],zn===4&&coffre&&!arba?[{coffre:true,x:coffre.x,y:coffre.y}]:[],zn<4?[{porte:true,x:756,y:200,t2:(ouverte(zn+1)?"":"🔒 ")+ZONES[zn+1].nom+" ↑"}]:[],zn>=6&&ZONES[zn].n?[{porte:true,x:756,y:200,t2:(niv>=(ZONES[ZONES[zn].n].niv||1)?"":"🔒 ")+ZONES[ZONES[zn].n].nom+" ↑"}]:[],(ZONES[zn].pnj||[]).map(p=>({npc:p,y:p.y})),nodes.filter(n=>Date.now()>=n.dispo).map(n=>({node:n,y:n.y})),zn===5?[{porte:true,x:EW-200,y:EY-20,t2:"Ruines Anciennes"},{porte:true,x:EW-100,y:EY+70,t2:"Forêt des Sangliers →"}]:[],foes).sort((a,b)=>a.y-b.y)){
+    for(const e of zents.concat(famAct?[{pt:true,y:pet.y}]:[],crit.map(c=>({cr:c,y:c.y})),[{pl:true,y:P.y},{porte:true,x:zn===5?90:724,y:zn===5?EY-60:920,t2:zn===5?"← Village":zn>=6?(ZONES[zn].s?ZONES[ZONES[zn].s].nom+" ↓":"Village ↓"):zn>1?ZONES[zn-1].nom+" ↓":"Village ↓"}],zn===4&&coffre&&!arba?[{coffre:true,x:coffre.x,y:coffre.y}]:[],zn<4?[{porte:true,x:756,y:200,t2:(acces(zn+1)?"🔒 ":"")+ZONES[zn+1].nom+" ↑"}]:[],zn>=6&&ZONES[zn].n?[{porte:true,x:756,y:200,t2:(acces(ZONES[zn].n)?"🔒 ":"")+ZONES[ZONES[zn].n].nom+" ↑"}]:[],(ZONES[zn].pnj||[]).map(p=>({npc:p,y:p.y})),nodes.filter(n=>Date.now()>=n.dispo).map(n=>({node:n,y:n.y})),zn===5?[{porte:true,x:EW-200,y:EY-20,t2:"Ruines Anciennes"},{porte:true,x:EW-100,y:EY+70,t2:"Forêt des Sangliers →"}]:[],foes).sort((a,b)=>a.y-b.y)){
       if(e.pl){ctx.globalAlpha=hurt&&(time*12|0)%2?.4:1;drawPlayer();ctx.globalAlpha=1}
       else if(e.pt)drawFam();
       else if(e.cr)drawSpr(e.cr.k,e.cr.mv,e.cr.x,e.cr.y,e.cr.d,e.cr.t);
