@@ -109,7 +109,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--font);touch-action:
 <div id="stage">
 <canvas id="c"></canvas>
 <div class="chip" id="place">Village du Chêne<small>Cherche la guilde</small></div>
-<div id="menus"><button id="binv" aria-label="Inventaire">🎒</button><button id="bjr" aria-label="Journal de quêtes">📜</button><button id="bfam" aria-label="Familiers">🐾</button><button id="bpts" aria-label="Points de stats">📊</button><button id="bopt" aria-label="Paramètres">⚙️</button></div>
+<div id="menus"><button id="bmap" aria-label="Carte du monde">🗺️</button><button id="binv" aria-label="Inventaire">🎒</button><button id="bjr" aria-label="Journal de quêtes">📜</button><button id="bfam" aria-label="Familiers">🐾</button><button id="bpts" aria-label="Points de stats">📊</button><button id="bopt" aria-label="Paramètres">⚙️</button></div>
 <div id="fleche"><b id="fa">➤</b><span id="ft"></span></div>
 <div id="panneau" hidden></div>
 <div id="chrono"></div>
@@ -324,9 +324,9 @@ const TIERS=[
  {n:["Lame d'améthyste","Arbalète d'améthyste"],c:'#b36bff',niv:27,or:810,gel:20,mat:['cristal',3]},
  {n:["Lame d'or","Arbalète d'or"],c:'#ffd23f',niv:33,or:990,gel:25,mat:['ambre',3]},
  {n:['Lame du Dragon','Arbalète du Dragon'],c:'#ff3b3b',niv:40,or:1200,gel:30,mat:['fragment',3]}];
-const DE=[3,4,7,10,14,18,22,26],DA=[3,3,6,9,12,15,19,22];
-const CAP_E=['Coup simple','Coup renforcé','Tourbillon : touche tous les ennemis autour','Vol de vie : +3% PV par coup','Vague de feu tous les 3 coups','Coups critiques 15%','Vague tous les 2 coups · critiques 25%','Souffle du dragon : vague à chaque coup'];
-const CAP_A=['Tir simple','Tir renforcé','Tir double','Vol de vie : +3% PV par tir','Carreaux perforants','Coups critiques 15%','Tir triple · critiques 25%','Carreaux du dragon : triple, perforants, ×1,5'];
+const DE=[3,4,7,10,11,12,12,13],DA=[3,3,6,9,10,11,12,13],EE=[3,4,7,10,14,18,23,26],EA=[3,3,7,10,12,15,17,22];
+const CAP_E=['Coup simple','Coup renforcé','Tourbillon : touche tous les ennemis autour','Vol de vie : +0,5% PV par coup','Vague de feu tous les 3 coups','Coups critiques 15%','Vague tous les 2 coups · critiques 25%','Souffle du dragon : vague à chaque coup'];
+const CAP_A=['Tir simple','Tir renforcé','Tir double','Vol de vie : +0,5% PV par tir','Carreaux perforants','Coups critiques 15%','Tir triple · critiques 25%','Carreaux du dragon : triple, perforants, ×1,5'];
 const tierArme=()=>Math.min(7,(typeof forge!=='undefined'&&forge[P.arme-1])||0);
 const colArme=i=>TIERS[Math.min(7,(forge[i]||0))].c;
 let tirs=[];
@@ -348,11 +348,11 @@ function changeArme(){if(P.atk>=0||!arba)return;P.arme=P.arme===2?1:2;document.g
 function tirer(dt){
   if(P.atk<0)P.tire=false;
   else if(P.arme===2&&P.atk>=.3&&!P.tire){P.tire=true;const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir],t=tierArme(),c=TIERS[t].c,nb=t>=6?3:t>=2?2:1,off=nb===1?[0]:nb===2?[-7,7]:[-12,0,12];
-    for(const o of off)tirs.push({x:P.x+vx*24-vy*o,y:P.y+vy*24+vx*o,vx,vy,t:0,sc:scene,col:t>=1?c:null,pierce:t>=4,hit:new Set(),mul:t>=7?1.5:1})}
+    for(const o of off)tirs.push({x:P.x+vx*24-vy*o,y:P.y+vy*24+vx*o,vx,vy,t:0,sc:scene,col:t>=1?c:null,pierce:t>=4,hit:new Set(),mul:t>=7?1.2:1,nb:nb>1?nb:0})}
   else if(P.arme===1&&tierArme()>=4&&P.atk>=.2&&!P.tire){P.tire=true;const t=tierArme(),k=t>=7?1:t>=6?2:3;P.sw=(P.sw||0)+1;
-    if(P.sw%k===0){const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];tirs.push({x:P.x+vx*28,y:P.y+vy*28,vx,vy,t:0,sc:scene,col:TIERS[t].c,vague:true,pierce:true,hit:new Set(),mul:t>=7?2:1.5});flotte(P.x,P.y-70,t>=7?'Souffle du dragon !':'Vague de feu !',TIERS[t].c)}}
+    if(P.sw%k===0){const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];tirs.push({x:P.x+vx*28,y:P.y+vy*28,vx,vy,t:0,sc:scene,col:TIERS[t].c,vague:true,pierce:true,hit:new Set(),mul:t>=7?.6:t>=6?1:.9});flotte(P.x,P.y-70,t>=7?'Souffle du dragon !':'Vague de feu !',TIERS[t].c)}}
   for(const q of tirs){q.t+=dt;q.x+=q.vx*420*dt;q.y+=q.vy*420*dt;
-    if(scene==='zone')for(const f of foes){if(!(q.t<9&&f.hp>0&&Math.hypot(f.x-q.x,f.y-q.y)<(f.boss?48:22)))continue;if(q.hit&&q.hit.has(f))continue;blesse(f,Math.round(dmgArme(f)*(q.mul||1)*(q.m?2:1)));if(q.pierce)q.hit.add(f);else q.t=9}}
+    if(scene==='zone')for(const f of foes){if(!(q.t<9&&f.hp>0&&Math.hypot(f.x-q.x,f.y-q.y)<(f.boss?48:22)))continue;if(q.hit&&q.hit.has(f))continue;blesse(f,Math.round(dmgArme(f)*(q.mul||1)*(q.m?2:1)*(q.nb?1.15/q.nb:1)));if(q.pierce)q.hit.add(f);else q.t=9}}
   tirs=tirs.filter(q=>q.t<(q.vague?.9:.7)&&q.sc===scene);
 }
 var floats=[],audio=null;
@@ -364,7 +364,7 @@ const PI={};
 function pnjImg(h){if(PI[h])return PI[h];const m=document.createElement('canvas');m.width=m.height=48;const k=m.getContext('2d');k.imageSmoothingEnabled=false;if('filter' in k)k.filter='hue-rotate('+h+'deg)';k.drawImage(I.marchand,0,0,32,32,0,0,48,48);return PI[h]=m}
 ents.push({img:pnjImg(200),x:350,y:DOORY+98});
 ents.push({img:pnjImg(300),x:1010,y:DOORY+130});
-const pnjs=()=>scene==='out'?PNJ:scene==='zone'?(ZONES[zn].pnj||[]):[];
+const pnjs=()=>scene==='out'?PNJ:scene==='zone'?WP:[];
 const voisin=()=>pnjs().find(p=>Math.hypot(P.x-p.x,P.y-p.y)<64);
 function drawTirs(){
   const now=performance.now();floats=floats.filter(f=>f.fin>now);ctx.font='bold 10px monospace';ctx.textAlign='center';
@@ -438,14 +438,14 @@ ZONES[9].res={item:'cristal',ico:'💎',idx:[0,2,4,6,9,12,14,15]};
 // ===== ÉCHELLE DU MONDE : ordre de progression, niveau requis, monstres et force par zone =====
 const LADDER=[1,6,7,2,8,3,5,11,9,12,4,13,10,14];
 const NIVZ={1:1,6:3,7:6,2:9,8:12,3:15,5:18,11:21,9:24,12:27,4:30,13:33,10:36,14:40};
-const MIXZ={1:[1],6:[1,4],2:[2,2,7],8:[8,8,2],3:[3,4],11:[10,10,7],9:[5,3],12:[4,5,4],13:[5,6,9],10:[6,9],14:[6,3]};
+const MIXZ={1:[1],6:[1,4],2:[2,2,7],8:[8,8,2],3:[3,4],5:[4,8,9],11:[10,10,7],9:[5,3],12:[4,5,4],13:[5,6,9],10:[6,9],14:[6,3]};
 const MBZ=[1,6,2,8,3,5,11,9,12,13];
 const BRANCHE={1:'S',2:'S',3:'S',4:'S',5:'E',11:'E',12:'E',13:'E',14:'E',6:'W',7:'W',8:'W',9:'W',10:'W'};
 // force relative de chaque type de monstre : h=PV, a=attaque, x=XP
 const TM={1:{h:.9,a:.9,x:.9},2:{h:1,a:.95,x:1},3:{h:1.1,a:1.05,x:1.1},4:{h:1.2,a:1.05,x:1.15},5:{h:1.35,a:1.1,x:1.3},6:{h:1.5,a:1.15,x:1.45},7:{h:.8,a:1.2,x:1},8:{h:.9,a:1.25,x:1.1},9:{h:1,a:1.35,x:1.25},10:{h:1.4,a:1,x:1.2}};
 LADDER.forEach((z,i)=>{const Z=ZONES[z],lv=NIVZ[z],dr=2+((lv-1)>>1)+Math.min(5,lv>>3);
   Z.niv=lv;Z.pre=i?LADDER[i-1]:0;Z.dr=dr;Z.bniv=i<LADDER.length-1?NIVZ[LADDER[i+1]]:lv;if(MIXZ[z])Z.mix=MIXZ[z];
-  Z.hp=Math.round(5*dr);Z.att=Math.round(6+2*lv);Z.xp=6*lv+8;Z.or=Math.round(1.5+.6*lv);
+  Z.hp=Math.round(5*dr);Z.att=Math.round(2+.8*lv);Z.xp=6*lv+8;Z.or=Math.round(1.5+.6*lv);
   if(Z.fin||Z.boss){Z.xpb=25*lv;Z.orb=10*lv}else if(MBZ.includes(z)){Z.mb=1;Z.xpb=15*lv;Z.orb=6*lv}if(Z.boss)Z.xp=20*lv});
 ZONES[5].nom="Plaines de l'Est";
 let ZL=1280,ZT=960;
@@ -468,7 +468,7 @@ function carteEst(){
 }
 const PONTE_EST=[];for(let x=420;x<EW-150;x+=280)for(const y of [420,680,940,1460,1720,1980])PONTE_EST.push([x+(y%3)*25,y]);
 const QUETES=[];
-let zg,zents,zsol,zn=1,foes=[],php=5,hurt=0,frappe=false,or=0,nodes=[];
+let potAt=0,zg,zents,zsol,zn=1,foes=[],php=5,hurt=0,frappe=false,or=0,nodes=[];
 const CARTES=[];
 // ---------- FAMILIERS
 const FAM=[{id:'fox',key:'fx',nom:'Renard',bonus:"+25% d'or",prix:150},{id:'hare',key:'ha',nom:'Lièvre',bonus:'+15% de vitesse',prix:100},
@@ -490,7 +490,7 @@ function critUpd(c,dt){
   if(dd<70){c.vx=(c.x-P.x)/dd;c.vy=(c.y-P.y)/dd;c.mv=true;c.tm=.6;c.fl=1}else if(c.tm<=0){c.fl=0;if(Math.random()<.5)c.mv=false;else{const a=Math.random()*6.28;c.vx=Math.cos(a);c.vy=Math.sin(a);c.mv=true}c.tm=1+Math.random()*3}
   if(c.mv){const sp=c.fl?75:(c.k==='ha'?30:22),nx=c.x+c.vx*sp*dt,ny=c.y+c.vy*sp*dt;if(freeZone(nx,ny)){c.x=nx;c.y=ny}else c.tm=0;c.d=Math.abs(c.vx)>Math.abs(c.vy)?(c.vx<0?2:3):(c.vy<0?1:0)}
 }
-function dropQ(f){const dr=ZONES[zn].drop;if(dr&&Math.random()<dr.p){bag2[dr.item]=(bag2[dr.item]||0)+1;flotte(f.x,f.y-58,'+1 '+dr.ico,'#9fffa0')}}
+function dropQ(f){const dr=ZONES[f.z||zn].drop;if(dr&&Math.random()<dr.p){bag2[dr.item]=(bag2[dr.item]||0)+1;flotte(f.x,f.y-58,'+1 '+dr.ico,'#9fffa0')}}
 // ---------- QUÊTES DES PNJ : histoire principale (★) et quêtes annexes
 const NPCN={chef:'le chef de guilde',garde:'Garde Aldric',fermier:'Fermier Marcel',sage:'Ermite Ombre',mineuse:'Mineuse Rosa',chasseur:'Chasseur Hugo',archeo:'Archéologue Livia',nomade:'Nomade Zara'};
 const OBJN={herbe:'herbes de lune',cristal:'cristaux',gel:'gel',defense:'défenses',fragment:'fragments',ambre:'ambre'};
@@ -542,13 +542,13 @@ const qdispo=q=>!q.req||qe(q.req)===3;
 const have=i=>i==='gel'?gel:(bag2[i]||0);
 function take(i,n){if(i==='gel')gel-=n;else bag2[i]=(bag2[i]||0)-n}
 function qprog(q){return q.type==='kill'?Math.min(q.n,(QSt[q.id]||{}).n||0):q.type==='collect'?Math.min(q.n,have(q.item)):0}
-function qTue(f){for(const q of QS)if(q.type==='kill'&&qe(q.id)===1&&q.z===zn&&(!q.t||q.t===f.t)&&!!q.boss===!!f.boss){const s=QSt[q.id];if(++s.n>=q.n)s.e=2}}
-const nettoyage=()=>{const q=QS.find(q=>q.z===zn&&q.boss&&qe(q.id)===1);return !!q&&niv>=ZONES[zn].bniv};
+function qTue(f){for(const q of QS)if(q.type==='kill'&&qe(q.id)===1&&q.z===f.z&&(!q.t||q.t===f.t)&&!!q.boss===!!f.boss){const s=QSt[q.id];if(++s.n>=q.n)s.e=2}}
+const nettoyage=(z=zn)=>{const q=QS.find(q=>q.z===z&&q.boss&&qe(q.id)===1);return !!q&&niv>=ZONES[z].bniv};
 const qPret=()=>QS.some(q=>qe(q.id)===2||qe(q.id)===1&&q.type==='collect'&&qprog(q)>=q.n);
 function qsTexte(){
   if(qPret())return '★ Retourne voir le chef de guilde';
   const a=QS.find(q=>qe(q.id)===1);if(!a)return '';
-  const r=scene==='zone'&&zn===a.z&&a.boss?foes.filter(f=>!f.boss&&f.hp>0).length:0;
+  const r=scene==='zone'&&zn===a.z&&a.boss?WF.filter(f=>f.z===zn&&!f.boss&&!f.elite&&f.hp>0).length:0;
   return r?'Tue tous les monstres : '+r+' restants':a.titre+' '+qprog(a)+'/'+a.n}
 function marque(p){return ''}
 function majLieu(){if(scene==='zone')infoZone();else if(scene==='out')setPlace('Village du Chêne',quete()||'Cherche la guilde')}
@@ -571,78 +571,156 @@ function carte(n){
   if(n===7)for(const [hx,hy,t] of [[330,470,0],[1000,440,1],[330,830,2],[1000,830,3]]){e.push({img:x2(I['maison'+t],128,128),x:hx,y:hy});so.push({x:hx-95,y:hy-90,w:190,h:90})}
   return CARTES[n]={g,e,so};
 }
-function freeZone(x,y){return x>(zn===5?8:80)&&x<ZL-80&&y>130&&y<ZT-10&&!zsol.some(s=>x+6>s.x&&x-6<s.x+s.w&&y>s.y&&y-5<s.y+s.h)}
+
 const Q={i:0,etat:0,n:0}; // 0 à prendre, 1 en cours, 2 à rendre, 3 tout fini
 const zoneFaite=z=>!z||QS.filter(q=>q.z===z).every(q=>qe(q.id)===3);
 const acces=n=>{const Z=ZONES[n];if(niv<Z.niv)return '🔒 Niveau '+Z.niv+' requis';if(Z.pre&&!zoneFaite(Z.pre))return '🔒 Finis les quêtes : '+ZONES[Z.pre].nom;return ''};
 const quete=()=>qsTexte()||(QS.every(q=>qe(q.id)===3)?'Quêtes terminées ★':'Va voir le chef de guilde');
 const chefMarque=()=>qPret()?'?':QS.some(q=>qe(q.id)===0&&!acces(q.z))?'!':'Chef';
 const pvMax=()=>80+20*niv+5*ptsPV+(armure?50:0),pmMax=()=>50+5*ptsPM,degats=()=>Math.round((P.arme===2?DA:DE)[tierArme()]*(famAct==='boar'?1.1:1));
-function infoZone(){setPlace(ZONES[zn].nom,quete())}
+function infoZone(){setPlace(ZONES[zn].nom+' · niv. '+ZONES[zn].niv,quete())}
 const PONTE=[[420,420],[860,360],[640,300],[300,500],[1040,460],[760,600],[520,640],[900,520],[200,420],[560,240],[760,230],[1080,300],[1100,720],[420,760],[860,780],[220,780]];
 const slime=([x,y],t,hp,boss)=>({t,x,y,hp,max:hp,boss,cd:.6,touche:0,mort:0,run:false,d:0,compte:false,p:[x,y]});
-function enterZone(n,haut,pos){transition(()=>{const c=n===5?carteEst():carte(n);zn=n;ZL=n===5?EW:ZW;ZT=n===5?EH:ZH;zg=c.g;zents=c.e;zsol=c.so;
-  scene='zone';P.x=640;P.y=haut?175:ZH-70;P.dir=haut?0:3;hurt=1;tirs=[];
-  if(!haut&&n===1)php=pvMax();
-  if(n===5){P.x=60;P.y=EY;P.dir=2;php=pvMax();if(pos==='est')P.x=EW-130}
-  if(ZONES[n].paix)php=pvMax();
-  crit=[];for(const [k,nb] of (ZONES[n].fx||[]))for(let i=0;i<nb;i++)for(let t=0;t<30;t++){const x=80+Math.random()*(ZL-160),y=160+Math.random()*(ZT-260);if(freeZone(x,y)){crit.push({k,x,y,d:0,mv:false,tm:Math.random()*3,vx:0,vy:0,t:Math.random()*5,fl:0});break}}
-  nodes=ZONES[n].res?ZONES[n].res.idx.map(i=>({x:PONTE[i][0],y:PONTE[i][1]+20,item:ZONES[n].res.item,ico:ZONES[n].res.ico,dispo:0})):[];
-  const hpT=(n,t)=>Math.round(ZONES[n].hp*(TM[t]||{h:1}).h),dr=ZONES[n].dr;
-  foes=ZONES[n].paix?[]:ZONES[n].fin?[slime([640,380],ZONES[n].bt||6,Math.round(dr*(n===14?40:30)),true)].concat(PONTE.slice(0,6).map((p,i)=>slime(p,ZONES[n].mix[i%2],hpT(n,ZONES[n].mix[i%2]))))
-    :ZONES[n].boss?[slime([380,400],1,Math.round(dr*12),true),slime([640,300],2,Math.round(dr*14),true),slime([900,400],3,Math.round(dr*16),true)]
-    :PONTE.map((p,i)=>{const t=ZONES[n].mix?ZONES[n].mix[i%ZONES[n].mix.length]:ZONES[n].t;return slime(p,t,hpT(n,t))});
-  if(n===5)foes=PONTE_EST.map(p=>{const b=p[0]<1400?0:p[0]<2500?1:2,t=[4,8,9][b];return slime(p,t,Math.round(hpT(5,t)*[.85,1,1.2][b]))});
-  if(ZONES[n].mb){const mt=n===5?9:ZONES[n].mix[ZONES[n].mix.length-1];foes.push(slime(n===5?PONTE_EST[PONTE_EST.length>>1]:[640,380],mt,Math.round(dr*14),true))}
-  for(const f of foes)if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});
-  foes=peuple(n,foes);
-  infoZone()})}
-function leaveZone(){transition(()=>{scene='out';P.x=928;P.y=WH-70;P.dir=3;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')})}
-function sorties(){
-  if(zn>=6){const Zc=ZONES[zn];
-    if(P.y>ZH-30&&Math.abs(P.x-640)<60){
-      if(Zc.s===5)enterZone(5,true,'est');
-      else if(Zc.s)enterZone(Zc.s,true);
-      else transition(()=>{scene='out';P.x=64;P.y=RY;P.dir=2;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')})}
-    else if(Zc.n&&P.y<150&&Math.abs(P.x-640)<60){
-      const bl=acces(Zc.n);
-      if(!bl)enterZone(Zc.n);
-      else{P.y=152;setPlace(Zc.nom,bl)}}
-    return}
-  if(zn===5){if(P.x>EW-90&&Math.abs(P.y-EY)<80){{const bl=acces(11);if(!bl)enterZone(11);else{P.x=EW-92;setPlace(ZONES[5].nom,bl)}}return}if(P.x<24&&Math.abs(P.y-EY)<70)transition(()=>{scene='out';P.x=WW-60;P.y=RY;P.dir=1;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')});return}
-  if(P.y>ZH-30&&Math.abs(P.x-640)<60){if(zn>1)enterZone(zn-1,true);else leaveZone()}
-  else if(zn<4&&P.y<150&&Math.abs(P.x-640)<60){
-    {const bl=acces(zn+1);if(bl){P.y=152;setPlace(ZONES[zn].nom,bl)}else enterZone(zn+1)}}
+
+// ===================== MONDE CONTINU =====================
+const WWD=15360,WHD=11520,VX=7680,VY=5760,CH=512,EGX=60,EGY=45;
+const wrng=sd=>()=>{sd|=0;sd=sd+0x6D2B79F5|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const RC={},RW={};
+LADDER.forEach((z,i)=>{const r=1700+i*310,a=Math.PI/2+i*.75;
+  RC[z]=[Math.round(Math.max(1200,Math.min(WWD-1200,VX+r*Math.cos(a)*1.25))),Math.round(Math.max(1200,Math.min(WHD-1200,VY+r*Math.sin(a)*.9)))];RW[z]=1.9-i*.07});
+const wd=(z,x,y)=>{let d=Math.hypot(x-RC[z][0],y-RC[z][1])/RW[z];if(z===1)d=Math.min(d,Math.max(0,Math.hypot(x-VX,y-VY)-1100));return d};
+function regionMix(x,y){let a=1,b=1,d1=1e18,d2=1e18;for(const z of LADDER){const d=wd(z,x,y);if(d<d1){d2=d1;b=a;d1=d;a=z}else if(d<d2){d2=d;b=z}}return[a,b,Math.max(0,Math.min(1,(d2-d1)/260))]}
+const regionAt=(x,y)=>regionMix(x,y)[0];
+let TC={},RS=[],SG=new Map(),EG=[],WF=[],WP=[],MINI=null,monde_ok=false,mAct=0;
+const CHK=new Map();
+function distSeg(px,py,s){const dx=s[2]-s[0],dy=s[3]-s[1],t=Math.max(0,Math.min(1,((px-s[0])*dx+(py-s[1])*dy)/(dx*dx+dy*dy)));return Math.hypot(px-s[0]-t*dx,py-s[1]-t*dy)}
+const surRoute=(x,y,w)=>{if(Math.hypot(x-VX,y-VY)<130)return true;for(const s of RS)if(distSeg(x,y,s)<w)return true;return false};
+function addSol(x,y,w,h){const s={x:x-w/2,y:y-h,w,h};for(let j=(s.y>>7);j<=((s.y+h)>>7);j++)for(let i=(s.x>>7);i<=((s.x+w)>>7);i++){const k=j*1000+i;(SG.get(k)||SG.set(k,[]).get(k)).push(s)}}
+function addEntM(img,x,y,w,h){const e={img,x,y};const k=((y>>8)*EGX)+(x>>8);(EG[k]||(EG[k]=[])).push(e);if(w)addSol(x,y,w,h)}
+function freeZone(x,y){if(x<110||x>ZL-110||y<130||y>ZT-110)return false;const gx=x>>7,gy=y>>7;
+  for(let j=gy-1;j<=gy+1;j++)for(let i=gx-1;i<=gx+1;i++){const b=SG.get(j*1000+i);if(b)for(const s of b)if(x+6>s.x&&x-6<s.x+s.w&&y>s.y&&y-5<s.y+s.h)return false}return true}
+function paintChunk(k,i,j){
+  const x0=i*CH,y0=j*CH,rg=wrng(i*9301+j*49297+7);k.imageSmoothingEnabled=false;
+  for(let y=0;y<CH;y+=T)for(let x=0;x<CH;x+=T)k.drawImage(I.ground,((rg()*3)|0)*16,0,16,16,x,y,16,16);
+  const seg=RS.filter(s=>Math.min(s[0],s[2])-90<x0+CH&&Math.max(s[0],s[2])+90>x0&&Math.min(s[1],s[3])-90<y0+CH&&Math.max(s[1],s[3])+90>y0);
+  for(let y=0;y<CH;y+=T)for(let x=0;x<CH;x+=T){const wx=x0+x+8,wy=y0+y+8,[a,b,t]=regionMix(wx,wy),A=TC[a],B=TC[b],m=.5*(1-t);
+    k.fillStyle='rgba('+((A[0]+(B[0]-A[0])*m)|0)+','+((A[1]+(B[1]-A[1])*m)|0)+','+((A[2]+(B[2]-A[2])*m)|0)+','+(A[3]+(B[3]-A[3])*m).toFixed(2)+')';k.fillRect(x,y,T,T);
+    let route=Math.hypot(wx-VX,wy-VY)<125;if(!route)for(const s of seg)if(distSeg(wx,wy,s)<30+Math.sin((wx+wy)/70)*6){route=true;break}
+    if(route){k.fillStyle=['#8a6a45','#7f6140','#946f49'][(rg()*3)|0];k.fillRect(x,y,T,T)}}
+  const put=(m,x,y)=>k.drawImage(I[m],Math.round(x-I[m].width/2),Math.round(y-I[m].height));
+  for(let n=0;n<95;n++){const x=rg()*CH,y=rg()*CH,wx=x0+x,wy=y0+y,z=regionAt(wx,wy);if(Math.hypot(wx-VX,wy-VY)<125||(z===3&&rg()<.7)||((z>=9||z===4)&&rg()<.5))continue;
+    put(['fern0','fern1','fern2','fern3','fern0','fern1','fox0','fox1','fl_blue','fl_white','fl_yellow','fl_orange'][(rg()*12)|0],x,y)}
 }
-function dmgArme(f){const t=tierArme();let d=degats(),crit=false;
+function chunk(i,j){const key=i+','+j;let c=CHK.get(key);if(c){CHK.delete(key);CHK.set(key,c);return c}
+  c=document.createElement('canvas');c.width=c.height=CH;paintChunk(c.getContext('2d'),i,j);CHK.set(key,c);if(CHK.size>60)CHK.delete(CHK.keys().next().value);return c}
+function dessineSol(cx,cy){const vw=VW/Z,vh=VH/Z;
+  for(let j=Math.max(0,Math.floor(cy/CH));j<=Math.min(WHD/CH-1,Math.floor((cy+vh)/CH));j++)for(let i=Math.max(0,Math.floor(cx/CH));i<=Math.min(WWD/CH-1,Math.floor((cx+vw)/CH));i++)ctx.drawImage(chunk(i,j),0,0,CH,CH,i*CH,j*CH,CH+1,CH+1)}
+function vueListe(cx,cy){const vw=VW/Z,vh=VH/Z,x0=cx-90,x1=cx+vw+90,y0=cy-30,y1=cy+vh+180,L=[],vis=(x,y)=>x>x0&&x<x1&&y>y0&&y<y1;
+  for(let gy=Math.max(0,y0>>8);gy<=Math.min(EGY-1,y1>>8);gy++)for(let gx=Math.max(0,x0>>8);gx<=Math.min(EGX-1,x1>>8);gx++){const b=EG[gy*EGX+gx];if(b)for(const e of b)if(vis(e.x,e.y))L.push(e)}
+  if(famAct)L.push({pt:true,y:pet.y});
+  for(const c of crit)if(vis(c.x,c.y))L.push({cr:c,y:c.y});
+  L.push({pl:true,y:P.y});
+  if(vis(VX,VY))L.push({porte:true,x:VX,y:VY+30,t2:'Village du Chêne'});
+  if(zn===4&&coffre&&!arba)L.push({coffre:true,x:coffre.x,y:coffre.y});
+  for(const p of WP)if(vis(p.x,p.y))L.push({npc:p,y:p.y});
+  for(const n of nodes)if(Date.now()>=n.dispo&&vis(n.x,n.y))L.push({node:n,y:n.y});
+  for(const f of foes)if(vis(f.x,f.y))L.push(f);
+  return L}
+function initMonde(){
+  if(monde_ok)return;monde_ok=true;ZL=WWD;ZT=WHD;
+  for(const z of LADDER){const m=ZONES[z].teinte.match(/[\d.]+/g).map(Number);TC[z]=m}
+  // route principale : village -> régions dans l'ordre de progression
+  let pr=[VX,VY];for(const z of LADDER){RS.push([pr[0],pr[1],RC[z][0],RC[z][1]]);pr=RC[z]}
+  // décor
+  const ER=wrng(2026),pk=a=>a[(ER()*a.length)|0];
+  const TREE={1:['tree_lime','tree_green','pine_teal'],2:['pine_teal','pine_green','pine_teal2'],3:['stump','rock3','rock4'],4:['rock3','rock4','stump'],5:['pine_teal','pine_green','tree_green','tree_lime','tree_orange'],6:['tree_lime','tree_green'],7:['tree_green','tree_lime'],8:['pine_teal2','tree_green'],9:[],10:['pine_green2'],11:['pine_green','pine_teal','tree_green'],12:[],13:[],14:[]};
+  const RKS={6:['rk_beige1','rk_beige2','rk_tan2'],8:['rk_moss1','rk_moss2','rk_moss2'],9:['rk_lava1','rk_lava2','rk_white1','rk_white2','rk_brown1','rk_brown2'],10:['rk_lava1','rk_lava2','rk_lava2','rk_moss1','rk_brown1'],11:['rk_moss1','rk_moss2','rk_brown2'],12:['rk_beige1','rk_beige2','rk_tan1','rk_tan2'],13:['rk_tan1','rk_tan2','rk_brown1','rk_beige2'],14:['rk_lava1','rk_lava2','rk_lava2','rk_brown2']};
+  const DENS={1:.5,2:.6,3:.3,4:.3,5:.32,6:.3,7:.32,8:.45,9:.12,10:.25,11:.65,12:.1,13:.08,14:.08},RKD={4:.1,6:.12,8:.15,9:.5,10:.3,11:.12,12:.4,13:.35,14:.45};
+  const hamlet=RC[7];
+  for(let cy=60;cy<WHD;cy+=110)for(let cx=60;cx<WWD;cx+=110){const x=Math.round(cx+(ER()-.5)*90),y=Math.round(cy+(ER()-.5)*90);
+    if(x<300||x>WWD-300||y<300||y>WHD-300){const m=pk(['pine_teal','pine_green','tree_green']);addEntM(I[m],x,y,24,10);continue}
+    if(Math.hypot(x-VX,y-VY)<330||surRoute(x,y,70)||Math.hypot(x-hamlet[0],y-hamlet[1])<430)continue;
+    const z=regionAt(x,y),r=ER();
+    if(r<DENS[z]){const L=TREE[z];if(L.length){const m=pk(L);addEntM(I[m],x,y,24,10)}else if(RKS[z]){const m=pk(RKS[z]);addEntM(I[m],x,y,I[m].width*.7,8)}}
+    else if(RKS[z]&&r<DENS[z]+(RKD[z]||0)){const m=pk(RKS[z]);addEntM(I[m],x,y,I[m].width*.7,8)}
+    else if(r<DENS[z]+(RKD[z]||0)+.1){const m=pk(['bush_g0','bush_g1','bush_l0']);addEntM(I[m],x,y,22,8)}}
+  // hameau (région 7)
+  const ox=hamlet[0]-640,oy=hamlet[1]-480;
+  for(const [hx,hy,t] of [[330,470,0],[1000,440,1],[330,830,2],[1000,830,3]]){const x=hx+ox,y=hy+oy,im=x2(I['maison'+t],128,128);const e={img:im,x,y};const k=((y>>8)*EGX)+(x>>8);(EG[k]||(EG[k]=[])).push(e);addSol(x,y,190,90)}
+  // PNJ des régions
+  for(const z of LADDER){const ofx=RC[z][0]-640,ofy=RC[z][1]-480;for(const p of (ZONES[z].pnj||[])){p.x+=ofx;p.y+=ofy;WP.push(p)}}
+  // monstres
+  const area={};for(let y=50;y<WHD;y+=100)for(let x=50;x<WWD;x+=100){const z=regionAt(x,y);area[z]=(area[z]||0)+1}
+  const sr=wrng(777),hpT=(z,t)=>Math.round(ZONES[z].hp*(TM[t]||{h:1}).h*(z===5?({4:.85,8:1,9:1.2}[t]||1):1)),mk=(p,t,hp,boss,z)=>Object.assign(slime(p,t,hp,boss),{z});
+  const libre=(x,y)=>freeZone(x,y)&&Math.hypot(x-VX,y-VY)>380&&!surRoute(x,y,45);
+  const bois=(x,y,min)=>{let n=0;for(let j=((y-140)>>8);j<=((y+140)>>8);j++)for(let i=((x-140)>>8);i<=((x+140)>>8);i++){const b=EG[j*EGX+i];if(b)for(const e of b)if(Math.abs(e.x-x)<140&&Math.abs(e.y-y)<140)n++}return n>=min};
+  const cand={},cc={};for(let y=80;y<WHD-80;y+=100)for(let x=80;x<WWD-80;x+=100){const z=regionAt(x,y);(cand[z]||(cand[z]=[])).push([x,y])}
+  const trouve=(z,rad,mob)=>{const [cx,cy]=RC[z],key=z+':'+rad,L=cc[key]||(cc[key]=(cand[z]||[]).filter(c=>Math.hypot(c[0]-cx,c[1]-cy)<=rad+50));for(let n=0;n<160&&L.length;n++){const c=L[(sr()*L.length)|0],x=Math.round(c[0]+(sr()-.5)*90),y=Math.round(c[1]+(sr()-.5)*90);if(Math.hypot(x-cx,y-cy)<=rad&&regionAt(x,y)===z&&libre(x,y)&&libre(x+30,y)&&libre(x-30,y)&&libre(x,y+30)&&(!mob||(!surRoute(x,y,150)&&bois(x,y,n<60?3:n<110?2:1))))return[x,y]}return[cx,cy]};
+  const NB={1:40,6:41,2:55,8:60,3:65,5:70,11:70,9:70,12:70,13:70,10:22,14:22};
+  // antre d'un boss : endroit boisé, loin des routes et loin du village (les boss sont donc répartis aux confins de chaque région)
+  const lair=(z,k)=>{const L=(cand[z]||[]).filter(c=>libre(c[0],c[1])&&!surRoute(c[0],c[1],200)&&bois(c[0],c[1],3)).sort((a,b)=>Math.hypot(b[0]-VX,b[1]-VY)-Math.hypot(a[0]-VX,a[1]-VY)),c=L[Math.min(L.length-1,k)];return c?[c[0]+((sr()-.5)*60|0),c[1]+((sr()-.5)*60|0)]:trouve(z,500,1)};
+  for(const z of LADDER){const Z=ZONES[z];if(Z.paix)continue;const dr=Z.dr,mix=Z.mix||[Z.t];
+    if(Z.boss){[[1,12,0],[2,14,160],[3,16,320]].forEach(([t,m,k])=>{WF.push(mk(lair(z,k),t,Math.round(dr*m),true,z))});continue}
+    const k=NB[z]||40,rad=Z.fin?1400:3400;
+    for(let i=0;i<k;i++){const t=mix[i%mix.length];const p=(()=>{for(let a=0;a<80;a++){const q=trouve(z,rad,1);if(!WF.some(f=>f.z===z&&Math.hypot(f.x-q[0],f.y-q[1])<220))return q}return trouve(z,rad,1)})();WF.push(mk(p,t,hpT(z,t),false,z))}
+    // champions : monstres d'élite éparpillés dans la région (jamais deux à moins de 700 px)
+    const ne=Math.max(2,Math.round(k/18)),tc=mix[mix.length-1];
+    for(let i=0;i<ne;i++){const p=(()=>{for(let a=0;a<80;a++){const q=trouve(z,rad,1);if(!WF.some(f=>f.z===z&&(f.elite?Math.hypot(f.x-q[0],f.y-q[1])<700:Math.hypot(f.x-q[0],f.y-q[1])<260)))return q}return trouve(z,rad,1)})();
+      const e=mk(p,tc,hpT(z,tc)*4,false,z);e.elite=true;WF.push(e)}
+    if(Z.fin)WF.push(mk(lair(z,(sr()*6)|0),Z.bt||6,Math.round(dr*(z===14?60:55)),true,z));
+    else if(Z.mb)WF.push(mk(lair(z,(sr()*8)|0),z===5?9:mix[mix.length-1],Math.round(dr*45+60),true,z))}
+  for(const f of WF)if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});
+  FOES.w=WF;(morts.w||[]).forEach((r,i)=>{if(r&&WF[i])Object.assign(WF[i],{hp:0,mort:99,compte:true,retour:r})});
+  // ressources et petites bêtes
+  nodes=[];for(const z of LADDER){const R2=ZONES[z].res;if(R2){const [cx,cy]=RC[z];for(let i=0;i<R2.idx.length*4;i++){const [x,y]=trouve(z,2200);nodes.push({x,y:y+20,item:R2.item,ico:R2.ico,dispo:0})}}}
+  crit=[];for(const z of LADDER)for(const [k,nb] of (ZONES[z].fx||[]))for(let i=0;i<nb*4;i++){const [x,y]=trouve(z,2200);crit.push({k,x,y,d:0,mv:false,tm:Math.random()*3,vx:0,vy:0,t:Math.random()*5,fl:0})}
+  // mini-carte du monde
+  MINI=document.createElement('canvas');MINI.width=WWD/32;MINI.height=WHD/32;const mk2=MINI.getContext('2d');
+  for(let y=0;y<MINI.height;y++)for(let x=0;x<MINI.width;x++){const [a]=regionMix(x*32+16,y*32+16),A=TC[a];mk2.fillStyle='rgb('+((60*(1-A[3])+A[0]*A[3])|0)+','+((120*(1-A[3])+A[1]*A[3])|0)+','+((40*(1-A[3])+A[2]*A[3])|0)+')';mk2.fillRect(x,y,1,1)}
+  mk2.fillStyle='#8a6a45';for(const s of RS){mk2.beginPath();mk2.lineWidth=2;mk2.strokeStyle='#a8854f';mk2.moveTo(s[0]/32,s[1]/32);mk2.lineTo(s[2]/32,s[3]/32);mk2.stroke()}
+}
+function entrerMonde(x,y){transition(()=>{initMonde();scene='zone';ZL=WWD;ZT=WHD;zn=regionAt(x,y);P.x=x;P.y=y;P.dir=3;hurt=1;tirs=[];mAct=0;
+  foes=WF.filter(f=>Math.abs(f.x-P.x)<1400&&Math.abs(f.y-P.y)<1000);infoZone()})}
+function enterZone(n){entrerMonde(RC[n][0],RC[n][1])}
+function monde(dt){
+  mAct-=dt;if(mAct<=0){mAct=.3;foes=WF.filter(f=>Math.abs(f.x-P.x)<1400&&Math.abs(f.y-P.y)<1000)}
+  const r=regionAt(P.x,P.y);
+  if(r!==zn){zn=r;infoZone();const Z=ZONES[r];if(Z.paix)php=pvMax();flotte(P.x,P.y-90,Z.nom+' · niv. '+Z.niv,Z.niv>niv+4?'#ff6a5a':'#ffffff',2);if(Z.niv>niv+4)flotte(P.x,P.y-110,'⚠ Zone dangereuse !','#ff6a5a',2)}
+  if(Math.hypot(P.x-VX,P.y-VY)<64)leaveZone()}
+
+function leaveZone(){transition(()=>{scene='out';P.x=928;P.y=WH-70;P.dir=3;php=pvMax();setPlace('Village du Chêne',quete()||'Cherche la guilde')})}
+function dmgArme(f){const t=tierArme();let d=degats(),crit=false;const gp=ZONES[f.z||zn].niv-niv;if(gp>3)d=Math.max(1,Math.round(d*Math.max(.4,1-.07*(gp-3))));
   if(t>=5&&Math.random()<(t>=6?.25:.15)){d*=2;crit=true}
-  if(t>=3)php=Math.min(pvMax(),php+Math.round(pvMax()*.03));
+  if(t>=3)php=Math.min(pvMax(),php+Math.max(1,Math.round(pvMax()*.005)));
   if(crit)flotte(f.x,f.y-54,'CRITIQUE !','#ffd75e');
   return d}
-function blesse(f,n){f.hp-=n;f.touche=.25;flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:5000);const zz=ZONES[zn],sc=Math.max(.1,1-.2*Math.max(0,niv-zz.niv-2)),tx=f.boss?1:(TM[f.t]||{x:1}).x,po=Math.max(1,Math.round((f.boss?(zz.orb||50):(zz.or||2))*sc*(famAct==='fox'?1.25:1)));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if(zn===4&&f.boss&&!arba&&!coffre&&foes.every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.max(1,Math.round((f.boss&&zz.xpb?zz.xpb:zz.xp)*tx*sc*(famAct==='grouse'?1.25:1))));
+function blesse(f,n){f.hp-=n;if(!f.boss&&!(f.wind>0)){f.poise=(f.poise??(f.elite?5:3))-1;if(f.poise<=0){f.touche=.3;f.poise=f.elite?5:3;f.knock=1}}flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:f.elite?180000:5000);const zz=ZONES[f.z||zn],sc=Math.max(.1,1-.2*Math.max(0,niv-zz.niv-2)),tx=f.boss?1:(TM[f.t]||{x:1}).x*(f.elite?5:1),po=Math.max(1,Math.round((f.boss?(zz.orb||50):(zz.or||2)*(f.elite?5:1))*sc*(famAct==='fox'?1.25:1)));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if((f.z||zn)===4&&f.boss&&!arba&&!coffre&&WF.filter(m=>m.z===4).every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.max(1,Math.round((f.boss&&zz.xpb?zz.xpb:zz.xp)*tx*sc*(famAct==='grouse'?1.25:1))));
   qTue(f);infoZone()}}
 function combat(dt){
   hurt=Math.max(0,hurt-dt);
-  if(nettoyage()&&foes.every(f=>f.boss||f.hp<=0)&&foes.some(f=>f.boss&&f.retour===Infinity)){
-    for(const f of foes)if(f.boss&&f.retour===Infinity)Object.assign(f,{hp:f.max,mort:0,compte:false,retour:0,cd:.6,x:f.p[0],y:f.p[1],saut:0});
-    flotte(P.x,P.y-80,'Le boss apparaît !','#ff6a5a',2);son(90)}
+  if(nettoyage()){const rg=WF.filter(f=>f.z===zn);
+    if(rg.every(f=>f.boss||f.elite||f.hp<=0)&&rg.some(f=>f.boss&&f.retour===Infinity)){
+      for(const f of rg)if(f.boss&&f.retour===Infinity)Object.assign(f,{hp:f.max,mort:0,compte:false,retour:0,cd:.6,x:f.p[0],y:f.p[1],saut:0});
+      flotte(P.x,P.y-80,'Le boss apparaît !','#ff6a5a',2);son(90)}}
   const coup=P.arme===1&&P.atk>=.2;
   for(const f of foes){
     if(f.hp<=0){
-      f.mort+=dt;if(Date.now()>=f.retour&&f.mort>1&&Math.hypot(f.p[0]-P.x,f.p[1]-P.y)>200&&(f.boss||!nettoyage())){if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});else Object.assign(f,slime(f.p,f.t,f.max,f.boss))}
+      f.mort+=dt;if(Date.now()>=f.retour&&f.mort>1&&Math.hypot(f.p[0]-P.x,f.p[1]-P.y)>200&&(f.boss||!nettoyage(f.z))){if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});else Object.assign(f,slime(f.p,f.t,f.max,f.boss))}
       continue}
     f.cd-=dt;f.touche=Math.max(0,f.touche-dt);
     if(f.boss){
       if(f.saut>0){f.saut-=dt;if(f.saut<=0){if(freeZone(f.cx,f.cy)){f.x=f.cx;f.y=f.cy}son(90);
-          if(Math.hypot(P.x-f.cx,P.y-f.cy)<48&&!hurt){const dg=Math.round(ZONES[zn].att*2);php-=dg;hurt=.8;flotte(P.x,P.y-50,'-'+dg,'#ff6a5a');if(php<=0)leaveZone()}}continue}
+          if(Math.hypot(P.x-f.cx,P.y-f.cy)<48&&!hurt){const dg=Math.round(ZONES[f.z].att*2*(1+.12*Math.max(0,ZONES[f.z].niv-niv-3)));php-=dg;hurt=.8;flotte(P.x,P.y-50,'-'+dg,'#ff6a5a');if(php<=0)leaveZone()}}continue}
       f.attente=(f.attente??3)-dt;if(f.attente<=0&&Math.hypot(P.x-f.x,P.y-f.y)<300){f.attente=4+Math.random()*2;f.saut=.9;f.cx=P.x;f.cy=P.y;continue}}
-    const dx=P.x-f.x,dy=P.y-f.y,d=Math.hypot(dx,dy)||1,gros=f.boss?26:0;
+    const dx=P.x-f.x,dy=P.y-f.y,d=Math.hypot(dx,dy)||1,gros=f.boss?26:f.elite?12:0;
     if(coup&&!frappe){const [vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];
-      if(d<72+gros&&(d<30+gros||tierArme()>=2||-(dx*vx+dy*vy)/d>.4)){blesse(f,dmgArme(f));f.cd=Math.max(f.cd,.5);
-        const nx=f.x-dx/d*24,ny=f.y-dy/d*24;if(!f.boss&&freeZone(nx,ny)){f.x=nx;f.y=ny}continue}}
-    f.run=d<(f.boss?260:210)&&d>30+gros&&!f.touche;f.d=Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):(dy<0?1:0);
-    if(f.run){const v=ZONES[zn].v*dt,nx=f.x+dx/d*v,ny=f.y+dy/d*v;if(freeZone(nx,f.y))f.x=nx;if(freeZone(f.x,ny))f.y=ny}
-    if(d<=34+gros&&f.cd<=0&&!hurt){php-=Math.round(ZONES[zn].att*(f.boss?1.5:(TM[f.t]||{a:1}).a));hurt=.8;f.cd=1.3;infoZone();if(php<=0)leaveZone()}
+      if(d<72+gros&&(d<30+gros||tierArme()>=2||-(dx*vx+dy*vy)/d>.4)){blesse(f,dmgArme(f));
+        if(f.knock){f.knock=0;const nx=f.x-dx/d*16,ny=f.y-dy/d*16;if(!f.boss&&freeZone(nx,ny)){f.x=nx;f.y=ny}}continue}}
+    const hd=Math.hypot(f.x-f.p[0],f.y-f.p[1]);f.run=d<(f.boss?260:210)&&d>30+gros&&!f.touche&&hd<420&&!(f.wind>0);f.d=Math.abs(dx)>Math.abs(dy)?(dx<0?2:3):(dy<0?1:0);
+    if(f.run){const v=ZONES[f.z].v*dt,nx=f.x+dx/d*v,ny=f.y+dy/d*v;if(freeZone(nx,f.y))f.x=nx;if(freeZone(f.x,ny))f.y=ny}
+    else if(hd>14&&!f.touche&&!(f.wind>0)){const hx=f.p[0]-f.x,hy=f.p[1]-f.y,hh=Math.hypot(hx,hy)||1,v=ZONES[f.z].v*dt*.8,nx=f.x+hx/hh*v,ny=f.y+hy/hh*v;if(freeZone(nx,f.y))f.x=nx;if(freeZone(f.x,ny))f.y=ny;f.d=Math.abs(hx)>Math.abs(hy)?(hx<0?2:3):(hy<0?1:0);f.run=true}
+    if(f.wind>0){f.wind-=dt;if(f.wind<=0){if(hurt>0)f.wind=.1;else{f.cd=f.boss?.8:.9;if(d<=46+gros){php-=Math.round(ZONES[f.z].att*(f.boss?1.3:(TM[f.t]||{a:1}).a*(f.elite?1.3:1))*(1+.12*Math.max(0,ZONES[f.z].niv-niv-3)));hurt=.8;infoZone();if(php<=0)leaveZone()}}}}
+    else if(d<=34+gros&&f.cd<=0&&!f.touche)f.wind=f.boss?.55:.45;
   }
   frappe=coup;
 }
@@ -650,11 +728,13 @@ const MN={1:'sl',2:'sl2',3:'sl3',4:'o1',5:'o2',6:'o3',7:'p1',8:'p2',9:'p3',10:'b
 function monstre(f){
   if(f.hp<=0&&f.mort>.9)return;
   if(f.saut>0&&f.hp>0){ctx.fillStyle='rgba(230,60,40,'+(.25+.35*(1-f.saut/.9))+')';ctx.beginPath();ctx.ellipse(f.cx,f.cy,48,30,0,0,7);ctx.fill()}
-  const k=f.hp<=0?'Death':f.cd>.9?'Attack':f.run?'Walk':'Idle',im=I[MN[f.t]+'_'+k],fs=im.height/4,nb=im.width/fs;
-  const i=f.hp<=0?Math.min(nb-1,f.mort*11|0):(time*9|0)%nb,w=f.boss?240:fs===64?96:fs*2.4;
+  const k=f.hp<=0?'Death':(f.wind>0||f.cd>.7)?'Attack':f.run?'Walk':'Idle',im=I[MN[f.t]+'_'+k],fs=im.height/4,nb=im.width/fs;
+  const i=f.hp<=0?Math.min(nb-1,f.mort*11|0):(time*9|0)%nb,w=f.boss?240:f.elite?(fs===64?132:fs*3.3):fs===64?96:fs*2.4;
   if(f.touche)ctx.globalAlpha=.45;
   ctx.drawImage(im,i*fs,f.d*fs,fs,fs,Math.round(f.x-w/2),Math.round(f.y-w*.66),w,w);ctx.globalAlpha=1;
+  if(f.wind>0&&f.hp>0){const pr=1-f.wind/(f.boss?.55:.45);ctx.save();ctx.fillStyle='rgba(255,50,30,'+(.15+.3*pr)+')';ctx.beginPath();ctx.ellipse(f.x,f.y,(f.boss?62:40)*(.6+.4*pr),(f.boss?38:24)*(.6+.4*pr),0,0,7);ctx.fill();ctx.fillStyle='#ff4030';ctx.font='bold 18px monospace';ctx.textAlign='center';ctx.fillText('!',f.x,f.y-w*.66-4);ctx.restore()}
   if(f.boss&&f.hp>0){ctx.fillStyle='#111';ctx.fillRect(f.x-31,f.y-83,62,7);ctx.fillStyle='#d8483a';ctx.fillRect(f.x-30,f.y-82,60*f.hp/f.max,5)}
+  if(f.elite&&f.hp>0){ctx.fillStyle='#111';ctx.fillRect(f.x-21,f.y-59,42,6);ctx.fillStyle='#ffc83a';ctx.fillRect(f.x-20,f.y-58,40*f.hp/f.max,4)}
 }
 // maître de guilde
 let maitre=null,parle=0;
@@ -691,7 +771,7 @@ function gagneXP(n){xp+=n;while(xp>=niv*100){xp-=niv*100;niv++;points+=3;php=pvM
 const ICO={potion:'🧪',epee:'🗡️',arc:'🏹'};
 const ARM=[null,'epee','arc'];
 function caseUse(id){
-  if(id==='potion'){if(potions&&php<pvMax()){potions--;php=Math.min(pvMax(),php+Math.max(40,Math.round(pvMax()*.3)));if(scene==='zone')infoZone()}}
+  if(id==='potion'){if(Date.now()<potAt){flotte(P.x,P.y-50,'Potion dans '+Math.ceil((potAt-Date.now())/1000)+' s','#ff9a8a');return}if(potions&&php<pvMax()){potAt=Date.now()+4000;potions--;php=Math.min(pvMax(),php+Math.max(40,Math.round(pvMax()*.3)));if(scene==='zone')infoZone()}}
   else if(id&&P.atk<0&&(id!=='arc'||arba))P.arme=ARM.indexOf(id);
 }
 const contenu=(id,i)=>'<span>'+(i+1)+'</span>'+(id?(id==='epee'||id==='arc'?'<i style="font-style:normal;filter:drop-shadow(0 0 4px '+colArme(id==='arc'?1:0)+')">'+ICO[id]+'</i>':ICO[id])+(id==='potion'?'<em>x'+potions+'</em>':''):'');
@@ -706,7 +786,7 @@ function hud(){
   const m=$('map').getContext('2d'),z=92/700,pt=(x,y,c,r)=>{m.fillStyle=c;m.fillRect(46+(x-P.x)*z-r,46+(y-P.y)*z-r,r*2,r*2)};
   m.imageSmoothingEnabled=false;m.fillStyle='#1c3312';m.fillRect(0,0,92,92);
   const fond=scene==='in'?I.tavern:scene==='zone'?zg:ground;
-  m.drawImage(fond,46-P.x*z,46-P.y*z,fond.width*z,fond.height*z);
+  if(scene==='zone'&&MINI)m.drawImage(MINI,46-P.x*z,46-P.y*z,WWD*z,WHD*z);else m.drawImage(fond,46-P.x*z,46-P.y*z,fond.width*z,fond.height*z);
   if(scene==='out'){for(const e of ents)if(e.img&&e.img.width>=100)pt(e.x,e.y-12,'#7a4a2a',3);pt(928,DOORY,'#ffd75e',3)}
   if(scene==='zone')for(const f of foes)if(f.hp>0)pt(f.x,f.y,'#ff4b3a',2);
   if(scene==='in')pt(placeMaitre().x,placeMaitre().y,'#ffd75e',3);
@@ -720,8 +800,9 @@ function cible(){
   const pret=qPret(),act=QS.find(q=>qe(q.id)===1);
   if(scene==='in'){if(act&&!pret)return[INDOOR_EXIT.x+INDOOR_EXIT.w/2,INDOOR_EXIT.y,'Sortir'];const m=placeMaitre();return[m.x,m.y,'Chef']}
   if(!act||pret)return scene==='out'?[928,DOORY,'Guilde']:null;
-  if(scene==='out'){const b=BRANCHE[act.z];return b==='S'?[928,WH,'Forêt']:b==='E'?[WW,RY,'Est']:[0,RY,'Ouest']}
-  if(scene==='zone'&&zn===act.z){let c=null,min=1e9;const L=act.type==='collect'&&nodes.length?nodes.map(n=>({x:n.x,y:n.y,hp:1,nom:n.ico})):foes;
+  if(scene==='out')return[928,WH,'Sortie'];
+  if(scene==='zone'){if(zn!==act.z)return[RC[act.z][0],RC[act.z][1],ZONES[act.z].nom];
+    let c=null,min=1e9;const L=act.type==='collect'&&nodes.length?nodes.filter(n=>regionAt(n.x,n.y)===act.z).map(n=>({x:n.x,y:n.y,hp:1,nom:n.ico})):WF.filter(f=>f.z===act.z);
     for(const f of L){const d=Math.hypot(f.x-P.x,f.y-P.y);if(f.hp>0&&d<min){min=d;c=[f.x,f.y,f.nom||'Cible']}}return c}
   return null;
 }
@@ -794,6 +875,25 @@ function ouvrir(quoi){
     const tete=el('div','tete',p);el('span','',tete,'💬 '+NPCN[id]);el('button','x',tete,'✕').onclick=()=>ouvrir('');
     el('div','mission',p,'Les contrats se prennent auprès du chef de guilde, à la taverne. Reviens me voir quand tu seras plus fort !');
     return}
+  if(quoi==='monde'){p.className='shop';initMonde();
+    const el=(tag,cls,par,t)=>{const d=document.createElement(tag);d.className=cls;if(t!==undefined)d.textContent=t;par.appendChild(d);return d};
+    const tete=el('div','tete',p);el('span','',tete,'🗺️ CARTE DU MONDE');el('button','x',tete,'✕').onclick=()=>ouvrir('');
+    const bar=el('div','',p);bar.style.cssText='display:flex;gap:6px;margin:6px 0';
+    const cv=document.createElement('canvas');cv.width=440;cv.height=250;cv.style.cssText='width:100%;display:block;border:2px solid #6b4a22;touch-action:none;background:#1d3a6b;image-rendering:pixelated';p.appendChild(cv);
+    let mz=.74,mc=[WWD/2,WHD/2];const g=cv.getContext('2d');
+    const draw=()=>{const sc=cv.width/WWD*mz,X=x=>cv.width/2+(x-mc[0])*sc,Y=y=>cv.height/2+(y-mc[1])*sc;
+      g.fillStyle='#1d3a6b';g.fillRect(0,0,cv.width,cv.height);g.imageSmoothingEnabled=true;g.drawImage(MINI,X(0),Y(0),WWD*sc,WHD*sc);
+      g.strokeStyle='#3a2410';g.lineWidth=2;g.strokeRect(X(0),Y(0),WWD*sc,WHD*sc);
+      g.textAlign='center';g.font='bold 8px "Press Start 2P",monospace';g.lineWidth=3;g.strokeStyle='#1a1008';
+      for(const z of LADDER){const Z=ZONES[z],x=X(RC[z][0]),y=Y(RC[z][1]);g.fillStyle=Z.niv>niv+4?'#ff7a6a':Z.niv>niv?'#ffd75e':'#e8ffe8';
+        if(mz>=1.5){g.strokeText(Z.nom,x,y);g.fillText(Z.nom,x,y);g.font='7px "Press Start 2P",monospace';g.strokeText('niv. '+Z.niv,x,y+10);g.fillText('niv. '+Z.niv,x,y+10);g.font='bold 8px "Press Start 2P",monospace'}else{g.font='7px "Press Start 2P",monospace';g.strokeText('N'+Z.niv,x,y);g.fillText('N'+Z.niv,x,y);g.font='bold 8px "Press Start 2P",monospace'}}
+      g.fillStyle='#ffd75e';g.fillRect(X(VX)-4,Y(VY)-4,8,8);g.strokeStyle='#1a1008';g.lineWidth=2;g.strokeRect(X(VX)-4,Y(VY)-4,8,8);g.fillStyle='#fff';g.strokeText('Village',X(VX),Y(VY)-8);g.fillText('Village',X(VX),Y(VY)-8);
+      if(scene==='zone'){g.beginPath();g.arc(X(P.x),Y(P.y),4,0,7);g.fillStyle='#fff';g.fill();g.strokeStyle='#e03a2a';g.lineWidth=2;g.stroke();g.beginPath();g.arc(X(P.x),Y(P.y),8+Math.sin(performance.now()/250)*2,0,7);g.stroke()}};
+    for(const [t,f] of [['−',()=>{mz=Math.max(.5,mz/1.4);draw()}],['⟲',()=>{mz=.74;mc=[WWD/2,WHD/2];draw()}],['📍',()=>{mc=scene==='zone'?[P.x,P.y]:[VX,VY];mz=Math.max(mz,1.8);draw()}],['+',()=>{mz=Math.min(8,mz*1.4);draw()}]]){const b=el('button','',bar,t);b.style.cssText='flex:1;margin:0;font-size:14px';b.onclick=f}
+    let dr=null;cv.onpointerdown=e=>{dr=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};cv.onpointerup=()=>{dr=null};
+    cv.onpointermove=e=>{if(!dr)return;const sc=cv.width/WWD*mz*(cv.getBoundingClientRect().width/cv.width);mc=[mc[0]-(e.clientX-dr[0])/sc,mc[1]-(e.clientY-dr[1])/sc];dr=[e.clientX,e.clientY];draw()};
+    el('div','',p,'Glisse pour te déplacer · + pour voir les noms · 📍 = ma position · N = niveau · rouge = trop dangereux · jaune = plus fort que toi');
+    draw();return}
   if(quoi==='fam'){p.className='shop';
     const el=(tag,cls,par,t)=>{const d=document.createElement(tag);d.className=cls;if(t!==undefined)d.textContent=t;par.appendChild(d);return d};
     const tete=el('div','tete',p);el('span','',tete,'🐾 FAMILIERS · '+or+' 🪙');el('button','x',tete,'✕').onclick=()=>ouvrir('');
@@ -823,16 +923,16 @@ function ouvrir(quoi){
     return}
   if(quoi==='forge'){txt('🔨 FORGE · 🪙 '+or+' · gel '+gel+' · niv. '+niv);
     [0,1].forEach(i=>{if(i&&!arba)return;const t=Math.min(7,forge[i]||0),D=i?DA:DE,C=i?CAP_A:CAP_E;
-      txt((i?'🏹 ':'🗡️ ')+TIERS[t].n[i]+' · '+D[t]+' dégâts · '+C[t]);
+      txt((i?'🏹 ':'🗡️ ')+TIERS[t].n[i]+' · '+D[t]+' dégâts'+(t>=4?' (≈'+(i?EA:EE)[t]+' avec capacités)':'')+' · '+C[t]);
       if(t>=7){txt('✦ Palier maximum');return}
       const N=TIERS[t+1],m=N.mat,ok=niv>=N.niv&&or>=N.or&&gel>=N.gel&&(!m||have(m[0])>=m[1]);
-      bt((niv<N.niv?'🔒 niv. '+N.niv+' · ':'⬆ ')+N.n[i]+' → '+D[t+1]+' dég. · '+N.or+'🪙 '+N.gel+' gel'+(m?' '+m[1]+' '+OBJN[m[0]]:'')+' · '+C[t+1],
+      bt((niv<N.niv?'🔒 niv. '+N.niv+' · ':'⬆ ')+N.n[i]+' → '+D[t+1]+' dég.'+(t+1>=4?' (≈'+(i?EA:EE)[t+1]+')':'')+' · '+N.or+'🪙 '+N.gel+' gel'+(m?' '+m[1]+' '+OBJN[m[0]]:'')+' · '+C[t+1],
         maj(()=>{if(ok){or-=N.or;gel-=N.gel;if(m)take(m[0],m[1]);forge[i]=t+1;son(330);flotte(P.x,P.y-60,N.n[i]+' !',N.c,2)}}))})}
   bt('✖ Fermer',()=>ouvrir(''));
 }
 $('binv').onclick=()=>ouvrir(ouvert==='inv'?'':'inv');
 $('bpts').onclick=()=>ouvrir(ouvert==='pts'?'':'pts');
-$('bopt').onclick=()=>ouvrir(ouvert==='opt'?'':'opt');
+$('bopt').onclick=()=>ouvrir(ouvert==='opt'?'':'opt');$('bmap').onclick=()=>ouvrir(ouvert==='monde'?'':'monde');$('map').onclick=()=>ouvrir(ouvert==='monde'?'':'monde');
 $('bjr').onclick=()=>ouvrir(ouvert==='jr'?'':'jr');
 $('bfam').onclick=()=>ouvrir(ouvert==='fam'?'':'fam');
 
@@ -860,7 +960,7 @@ function charge(){
 function temps(dt){
   if(famAct==='deer'&&php<pvMax()&&php>0)php=Math.min(pvMax(),php+2*dt);
   repos-=dt;pm=Math.min(pmMax(),pm+2*dt);
-  const d=scene==='zone'?foes.filter(f=>f.boss&&f.hp<=0).map(f=>f.retour):[];
+  const d=scene==='zone'?WF.filter(f=>f.z===zn&&f.boss&&f.hp<=0&&isFinite(f.retour)).map(f=>f.retour):[];
   const r=d.length?Math.max(0,Math.ceil((Math.min(...d)-Date.now())/1000)):-1;
   $('chrono').textContent=r<0?'':'⏳ Retour du boss : '+(r/60|0)+':'+String(r%60).padStart(2,'0');
 }
@@ -892,13 +992,12 @@ function step(dt){
     if(scene==='out'){
       if(P.y<DOORY+22&&Math.abs(P.x-DOORX)<18&&P.y>=DOORY-2)enterGuild();
       // la porte : on laisse passer le long de la façade
-      if(P.y>WH-28&&Math.abs(P.x-928)<40)enterZone(1);
-      if(P.x>WW-24&&Math.abs(P.y-RY)<45){const bl=acces(5);if(!bl)enterZone(5);else{P.x=WW-30;setPlace('Village du Chêne',bl)}}
-      if(P.x<24&&Math.abs(P.y-RY)<45){const bl=acces(6);if(!bl)enterZone(6);else{P.x=30;setPlace('Village du Chêne',bl)}}
+      if(P.y>WH-28&&Math.abs(P.x-928)<40)entrerMonde(VX,VY+200);
+      if(P.x>WW-24&&Math.abs(P.y-RY)<45)entrerMonde(VX+220,VY);
+      if(P.x<24&&Math.abs(P.y-RY)<45)entrerMonde(VX-220,VY);
     }else if(scene==='zone'){
-      combat(dt);sorties();
+      monde(dt);combat(dt);
       for(const nd of nodes)if(Date.now()>=nd.dispo&&Math.hypot(P.x-nd.x,P.y-nd.y)<26){nd.dispo=Date.now()+40000;bag2[nd.item]=(bag2[nd.item]||0)+1;flotte(nd.x,nd.y-20,'+1 '+nd.ico,'#9fffa0');son(740);vu='';infoZone()}
-      if(zn===5&&P.x>3380){const q=QS.find(q=>q.type==='explore'&&qe(q.id)===1);if(q){QSt[q.id].e=2;flotte(P.x,P.y-50,'Ruines découvertes !','#ffd75e',2);son(660);infoZone()}}
       if(zn===4&&coffre&&!arba&&Math.hypot(P.x-coffre.x,P.y-coffre.y)<28){arba=true;forge[1]=Math.max(forge[1]||0,(forge[0]||0)-1);coffre=null;setPlace(ZONES[4].nom,'🏹 Arbalète obtenue !')}
     }else if(inRectP(P.x,P.y,INDOOR_EXIT))exitGuild();
   }
@@ -950,8 +1049,8 @@ function render(){
     gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(0,0,0,.28)');ctx.fillStyle=gr;ctx.fillRect(0,0,cvs.width,cvs.height);
   }else if(scene==='zone'){
     let[cx,cy]=camFor(ZL,ZT);cx=Math.round(cx*s)/s;cy=Math.round(cy*s)/s;
-    ctx.setTransform(s,0,0,s,-cx*s,-cy*s);ctx.drawImage(zg,0,0);
-    for(const e of zents.concat(famAct?[{pt:true,y:pet.y}]:[],crit.map(c=>({cr:c,y:c.y})),[{pl:true,y:P.y},{porte:true,x:zn===5?90:724,y:zn===5?EY-60:920,t2:zn===5?"← Village":zn>=6?(ZONES[zn].s?ZONES[ZONES[zn].s].nom+" ↓":"Village ↓"):zn>1?ZONES[zn-1].nom+" ↓":"Village ↓"}],zn===4&&coffre&&!arba?[{coffre:true,x:coffre.x,y:coffre.y}]:[],zn<4?[{porte:true,x:756,y:200,t2:(acces(zn+1)?"🔒 ":"")+ZONES[zn+1].nom+" ↑"}]:[],zn>=6&&ZONES[zn].n?[{porte:true,x:756,y:200,t2:(acces(ZONES[zn].n)?"🔒 ":"")+ZONES[ZONES[zn].n].nom+" ↑"}]:[],(ZONES[zn].pnj||[]).map(p=>({npc:p,y:p.y})),nodes.filter(n=>Date.now()>=n.dispo).map(n=>({node:n,y:n.y})),zn===5?[{porte:true,x:EW-200,y:EY-20,t2:"Ruines Anciennes"},{porte:true,x:EW-100,y:EY+70,t2:"Forêt des Sangliers →"}]:[],foes).sort((a,b)=>a.y-b.y)){
+    ctx.setTransform(s,0,0,s,-cx*s,-cy*s);dessineSol(cx,cy);
+    for(const e of vueListe(cx,cy).sort((a,b)=>a.y-b.y)){
       if(e.pl){ctx.globalAlpha=hurt&&(time*12|0)%2?.4:1;drawPlayer();ctx.globalAlpha=1}
       else if(e.pt)drawFam();
       else if(e.cr)drawSpr(e.cr.k,e.cr.mv,e.cr.x,e.cr.y,e.cr.d,e.cr.t);
