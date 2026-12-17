@@ -1,0 +1,8 @@
+{
+  "name": "vyro-quest-serveur",
+  "version": "1.0.0",
+  "description": "Serveur multijoueur de Vyro Quest (aucune dépendance)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
