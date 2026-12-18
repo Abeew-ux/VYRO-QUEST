@@ -155,6 +155,112 @@ serveur.on('upgrade', (req, socket) => {
 
 function diffuser(obj) { const s = Buffer.from(JSON.stringify(obj)); for (const c of joueurs.values()) c.trame(1, s); }
 
+
+// ------------------------------------------------------------------ monstres partagés (simulés par le serveur)
+// Le fichier monde.json (généré à partir du jeu) liste les monstres et les obstacles du monde.
+let W = null; try { W = JSON.parse(fs.readFileSync(path.join(DIR, 'monde.json'), 'utf8')); } catch (e) {}
+const mons = [], SG = new Map(); let WCS = 0;
+function checksum() { let h = mons.length; for (const f of mons) h = (h * 31 + f.z * 7 + f.t * 3 + (f.px | 0) * 5 + (f.py | 0) * 11 + f.max) % 1000000007; return h; }
+if (W) {
+  for (const [x, y, w, h] of W.sol) { const s = { x, y, w, h }; for (let j = y >> 7; j <= (y + h) >> 7; j++) for (let i = x >> 7; i <= (x + w) >> 7; i++) { const k = j * 1000 + i; (SG.get(k) || SG.set(k, []).get(k)).push(s); } }
+  W.mon.forEach((a, i) => mons.push({ i, z: a[0], t: a[1], x: a[2], y: a[3], px: a[2], py: a[3], max: a[4], hp: a[5] ? 0 : a[4], boss: !!a[5], elite: !!a[6],
+    dorm: !!a[5], dead: !!a[5], cd: .6, wind: 0, touche: 0, poise: a[6] ? 5 : 3, retour: 0, mort: a[5] ? 99 : 0, d: 0, run: 0, saut: 0, cx: 0, cy: 0, contrib: new Map() }));
+  WCS = checksum();
+  console.log('Monde chargé : ' + mons.length + ' monstres partagés (somme de contrôle ' + WCS + ')');
+} else console.log('monde.json absent : les monstres restent propres à chaque joueur.');
+
+function freeS(x, y) {
+  if (x < 110 || x > W.w - 110 || y < 130 || y > W.h - 110) return false;
+  const gx = x >> 7, gy = y >> 7;
+  for (let j = gy - 1; j <= gy + 1; j++) for (let i = gx - 1; i <= gx + 1; i++) { const b = SG.get(j * 1000 + i); if (b) for (const s of b) if (x + 6 > s.x && x - 6 < s.x + s.w && y > s.y && y - 5 < s.y + s.h) return false; }
+  return true;
+}
+const degatsMonstre = (f, nivJoueur, mult) => Math.max(1, Math.round(W.zs[f.z].att * mult * (1 + .12 * Math.max(0, W.zs[f.z].niv - nivJoueur - 3))));
+function infliger(c, a) { const t = Date.now(); if (c.hurtT > t) return false; c.hurtT = t + 800; c.envoyer({ t: 'dmg', a }); return true; }
+
+function tickMonstres(dt) {
+  const now = Date.now(), ps = []; for (const c of joueurs.values()) if (c.etat && c.etat.s === 'zone') ps.push(c);
+  for (const f of mons) {
+    if (f.dead) {
+      if (f.dorm) continue; f.mort += dt;
+      if (f.retour && now >= f.retour && f.mort > 1) {
+        if (f.boss) { f.dorm = true; f.retour = 0; f.mort = 99; }
+        else if (!ps.some(c => Math.hypot(c.etat.x - f.px, c.etat.y - f.py) <= 200)) {
+          f.hp = f.max; f.dead = false; f.x = f.px; f.y = f.py; f.cd = .6; f.wind = 0; f.touche = 0; f.poise = f.elite ? 5 : 3; f.mort = 0; f.retour = 0; f.run = 0; f.contrib.clear();
+        }
+      }
+      continue;
+    }
+    let tg = null, td = 1e9;
+    for (const c of ps) { const d = Math.hypot(c.etat.x - f.x, c.etat.y - f.y); if (d < td) { td = d; tg = c; } }
+    if (!tg || td > 1500) continue;
+    f.cd -= dt; f.touche = Math.max(0, f.touche - dt);
+    const e = tg.etat, gros = f.boss ? 26 : f.elite ? 12 : 0, zs = W.zs[f.z], tm = W.tm[f.t] || { a: 1 };
+    if (f.boss) {
+      if (f.saut > 0) {
+        f.saut -= dt;
+        if (f.saut <= 0) { if (freeS(f.cx, f.cy)) { f.x = f.cx; f.y = f.cy; } for (const c of ps) if (Math.hypot(c.etat.x - f.cx, c.etat.y - f.cy) < 48) infliger(c, degatsMonstre(f, c.etat.lv, 2)); }
+        continue;
+      }
+      f.attente = (f.attente === undefined ? 3 : f.attente) - dt;
+      if (f.attente <= 0 && td < 300) { f.attente = 4 + Math.random() * 2; f.saut = .9; f.cx = e.x; f.cy = e.y; continue; }
+    }
+    const dx = e.x - f.x, dy = e.y - f.y, d = td || 1, hd = Math.hypot(f.x - f.px, f.y - f.py);
+    f.run = (d < (f.boss ? 260 : 210) && d > 30 + gros && !f.touche && hd < 420 && !(f.wind > 0)) ? 1 : 0;
+    f.d = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 2 : 3) : (dy < 0 ? 1 : 0);
+    if (f.run) { const v = zs.v * dt, nx = f.x + dx / d * v, ny = f.y + dy / d * v; if (freeS(nx, f.y)) f.x = nx; if (freeS(f.x, ny)) f.y = ny; }
+    else if (hd > 14 && !f.touche && !(f.wind > 0)) {
+      const hx = f.px - f.x, hy = f.py - f.y, hh = Math.hypot(hx, hy) || 1, v = zs.v * dt * .8, nx = f.x + hx / hh * v, ny = f.y + hy / hh * v;
+      if (freeS(nx, f.y)) f.x = nx; if (freeS(f.x, ny)) f.y = ny; f.d = Math.abs(hx) > Math.abs(hy) ? (hx < 0 ? 2 : 3) : (hy < 0 ? 1 : 0); f.run = 1;
+    }
+    if (f.wind > 0) {
+      f.wind -= dt;
+      if (f.wind <= 0) { if (tg.hurtT > now) f.wind = .1; else { f.cd = f.boss ? .8 : .9; if (d <= 46 + gros) infliger(tg, degatsMonstre(f, e.lv, f.boss ? 1.3 : tm.a * (f.elite ? 1.3 : 1))); } }
+    } else if (d <= 34 + gros && f.cd <= 0 && !f.touche) f.wind = f.boss ? .55 : .45;
+  }
+}
+function frapper(c, m) {
+  const f = mons[m.m | 0], e = c.etat, t = Date.now();
+  if (!f || f.dead || !e || e.s !== 'zone' || Math.hypot(e.x - f.x, e.y - f.y) > 500) return;
+  c.coups = (c.coups || []).filter(x => t - x < 1000); if (c.coups.length >= 30) return; c.coups.push(t);
+  const d = Math.max(1, Math.min(m.d | 0, Math.max(60, e.lv * 12)));
+  f.hp -= d; f.contrib.set(c.id, t);
+  if (!f.boss && !(f.wind > 0)) {
+    f.poise -= 1;
+    if (f.poise <= 0) { f.touche = .3; f.poise = f.elite ? 5 : 3; const dx = f.x - e.x, dy = f.y - e.y, h = Math.hypot(dx, dy) || 1, nx = f.x + dx / h * 16, ny = f.y + dy / h * 16; if (freeS(nx, f.y)) f.x = nx; if (freeS(f.x, ny)) f.y = ny; }
+  }
+  if (f.hp <= 0) {
+    f.hp = 0; f.dead = true; f.mort = 0; f.wind = 0; f.run = 0; f.saut = 0; f.retour = t + (f.boss ? 600000 : f.elite ? 180000 : 5000);
+    for (const [id, tt] of f.contrib) if (t - tt < 20000) { const o = joueurs.get(id); if (o) o.envoyer({ t: 'kill', m: f.i }); }
+    f.contrib.clear();
+  }
+}
+function reveiller(c, m) {
+  const z = m.z | 0, e = c.etat; if (!e || e.s !== 'zone') return; let ok = false;
+  for (const f of mons) if (f.boss && f.z === z && f.dorm && Math.hypot(e.x - f.px, e.y - f.py) < 7000) {
+    f.dorm = false; f.dead = false; f.hp = f.max; f.x = f.px; f.y = f.py; f.cd = .6; f.wind = 0; f.mort = 0; f.retour = 0; f.saut = 0; f.touche = 0; f.attente = 3; f.contrib.clear(); ok = true;
+  }
+  if (ok) for (const o of joueurs.values()) if (o.mp) o.envoyer({ t: 'boss', z });
+}
+function diffMonstres() {
+  for (const c of joueurs.values()) {
+    if (!c.mp || !c.etat || c.etat.s !== 'zone') continue;
+    const e = c.etat, L = [];
+    for (const f of mons) {
+      if (Math.abs(f.x - e.x) > 1500 || Math.abs(f.y - e.y) > 1100) continue;
+      const fl = (f.run ? 1 : 0) | (f.wind > 0 ? 2 : 0) | (f.d << 2) | (f.dead && !f.dorm ? 16 : 0) | (f.touche > 0 ? 32 : 0) | (f.saut > 0 ? 64 : 0) | (f.dorm ? 128 : 0);
+      L.push(f.saut > 0 ? [f.i, f.x | 0, f.y | 0, Math.max(0, f.hp | 0), fl, f.cx | 0, f.cy | 0] : [f.i, f.x | 0, f.y | 0, Math.max(0, f.hp | 0), fl]);
+    }
+    if (L.length) c.envoyer({ t: 'mo', l: L });
+  }
+}
+let dernier = Date.now(), tours = 0;
+setInterval(() => {
+  if (!W) return;
+  const t = Date.now(), dt = Math.min(.25, (t - dernier) / 1000); dernier = t;
+  tickMonstres(dt); if (++tours % 2 === 0) diffMonstres();
+}, 100);
+
 // ------------------------------------------------------------------ messages du jeu
 const nb = (v, a, b) => (typeof v === 'number' && isFinite(v)) ? Math.max(a, Math.min(b, v)) : a;
 function message(c, m) {
@@ -171,6 +277,10 @@ function message(c, m) {
     c.msgs.push(t);
     const txt = m.m.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
     if (txt) diffuser({ t: 'chat', n: c.nom, m: txt });
+  } else if (m.t === 'world') {
+    c.mp = !!(W && m.v === WCS); c.envoyer({ t: 'mp', ok: c.mp });
+  } else if (m.t === 'hit') { if (c.mp) frapper(c, m);
+  } else if (m.t === 'wake') { if (c.mp) reveiller(c, m);
   } else if (m.t === 'save') {
     if (typeof m.d !== 'string' || m.d.length > 120000) return;
     const u = users[c.cle]; if (u) { u.save = m.d; u.maj = t; sales.add(c.cle); }

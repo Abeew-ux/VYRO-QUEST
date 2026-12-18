@@ -166,14 +166,14 @@ const lancer=()=>{try{const r=document.documentElement.requestFullscreen&&docume
   netFeed(r.neuf?'✔ Compte créé : bienvenue '+r.n+' !':'✔ Connecté : '+r.n);lancer()}}
 
 // ===================== MULTIJOUEUR =====================
-const NET={ws:null,ok:false,nom:'',autres:new Map(),chat:[],feed:[],en:0,lt:performance.now(),sv:'',tsv:0,pt:0,logEl:null,auth:null};
+const NET={mp:false,mpDemande:false,qk:{},ws:null,ok:false,nom:'',autres:new Map(),chat:[],feed:[],en:0,lt:performance.now(),sv:'',tsv:0,pt:0,logEl:null,auth:null};
 const SERVEUR=location.protocol==='http:'||location.protocol==='https:';
 function netInfo(t){const i=document.getElementById('info');if(i)i.textContent=t}
 function netConnect(){return new Promise(res=>{try{const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws');let fini=false;const fin=v=>{if(!fini){fini=true;res(v)}};
   const to=setTimeout(()=>{try{ws.close()}catch(e){}fin(null)},4000);
   ws.onopen=()=>{clearTimeout(to);NET.ws=ws;fin(ws)};ws.onerror=()=>fin(null);
   ws.onmessage=e=>{try{netMsg(JSON.parse(e.data))}catch(err){}};
-  ws.onclose=()=>{if(NET.ws===ws){NET.ws=null;if(NET.ok){NET.ok=false;NET.autres.clear();netFeed('⚠ Connexion perdue : mode solo')}}fin(null)}}catch(e){res(null)}})}
+  ws.onclose=()=>{if(NET.ws===ws){NET.ws=null;NET.mp=false;NET.mpDemande=false;if(NET.ok){NET.ok=false;NET.autres.clear();netFeed('⚠ Connexion perdue : mode solo')}}fin(null)}}catch(e){res(null)}})}
 function netLogin(n,p){return new Promise(async res=>{const ws=NET.ws&&NET.ws.readyState===1?NET.ws:await netConnect();if(!ws){res({solo:1});return}
   NET.auth=r=>{NET.auth=null;res(r)};ws.send(JSON.stringify({t:'auth',n,p}))})}
 function netMsg(m){
@@ -182,6 +182,11 @@ function netMsg(m){
     for(const a of m.l){const [id,n,sc,x,y,d,mv,at,ar,w,wt,lv]=a;vus.add(id);let o=NET.autres.get(id);if(!o){o={id,x,y,tx:x,ty:y,at0:0,at:0};NET.autres.set(id,o)}
       if(o.sc!==sc){o.x=x;o.y=y}o.n=n;o.sc=sc;o.tx=x;o.ty=y;o.d=d;o.mv=mv;if(at&&!o.at)o.at0=performance.now()/1000;o.at=at;o.ar=ar;o.w=w;o.wt=wt;o.lv=lv}
     for(const id of [...NET.autres.keys()])if(!vus.has(id))NET.autres.delete(id);return}
+  if(m.t==='mp'){NET.mp=!!m.ok;netFeed(m.ok?'⚔ Monstres partagés avec les autres joueurs':'Monstres en solo (le monde du serveur est différent)');return}
+  if(m.t==='mo'){netMo(m.l);return}
+  if(m.t==='kill'){const f=WF[m.m];if(f&&!f.compte){f.compte=true;f.hp=0;recompense(f)}return}
+  if(m.t==='dmg'){if(hurt<=0&&scene==='zone'){php-=m.a;hurt=.8;flotte(P.x,P.y-50,'-'+m.a,'#ff6a5a');son(160);infoZone();if(php<=0)leaveZone()}return}
+  if(m.t==='boss'){if(zn===m.z&&scene==='zone'){flotte(P.x,P.y-80,'Le boss apparaît !','#ff6a5a',2);son(90)}return}
   if(m.t==='chat'){netChat(m.n,m.m,false);return}
   if(m.t==='sys'){netChat('',m.m,true);return}
   if(m.t==='kick'){NET.ok=false;netFeed('⚠ '+m.m)}
@@ -197,6 +202,18 @@ setInterval(()=>{if(!NET.ok||accueil||!NET.ws||NET.ws.readyState!==1)return;
 function netEnvoieSave(){if(NET.ok&&NET.ws&&NET.ws.readyState===1&&NET.sv){NET.ws.send(JSON.stringify({t:'save',d:NET.sv}));NET.tsv=Date.now()}}
 function netSauve(js){NET.sv=js;const dt=Date.now()-NET.tsv;if(dt>=15000)netEnvoieSave();else if(!NET.pt)NET.pt=setTimeout(()=>{NET.pt=0;netEnvoieSave()},15000-dt)}
 addEventListener('beforeunload',netEnvoieSave);
+function mondeSum(){let h=WF.length;for(const f of WF)h=(h*31+f.z*7+f.t*3+(f.p[0]|0)*5+(f.p[1]|0)*11+f.max)%1000000007;return h}
+function netMonde(){if(NET.ok&&NET.ws&&NET.ws.readyState===1&&!NET.mpDemande){NET.mpDemande=true;NET.ws.send(JSON.stringify({t:'world',v:mondeSum()}))}}
+function netQuota(f){const q=QS.find(q=>q.z===f.z&&q.boss&&qe(q.id)===1);if(!q||niv<ZONES[f.z].bniv)return;
+  NET.qk[f.z]=(NET.qk[f.z]||0)+1;const tot=WF.filter(x=>x.z===f.z&&!x.boss&&!x.elite).length;
+  if(NET.qk[f.z]>=tot){NET.qk[f.z]=0;if(NET.ws&&NET.ws.readyState===1)NET.ws.send(JSON.stringify({t:'wake',z:f.z}))}}
+function netMo(L){for(const a of L){const [i,x,y,hp,fl,cx,cy]=a,f=WF[i];if(!f)continue;
+  if(fl&128){f.hp=0;f.mort=99;f.compte=true;f.retour=Infinity;continue}
+  if(fl&16){if(f.hp>0){f.hp=0;f.mort=0}f.compte=true;f.retour=0}
+  else{if(f.hp<=0||f.retour===Infinity){f.mort=0;f.compte=false;f.retour=0;f.x=x;f.y=y}f.hp=hp}
+  f.tx=x;f.ty=y;if(Math.abs(f.x-x)>240||Math.abs(f.y-y)>240){f.x=x;f.y=y}
+  f.run=!!(fl&1);if(fl&2){if(!(f.wind>0))f.wind=f.boss?.55:.45}else f.wind=0;f.d=(fl>>2)&3;f.touche=(fl&32)?.3:0;f.cd=0;
+  if(fl&64){f.saut=.5;f.cx=cx;f.cy=cy}else f.saut=0}}
 function majAutres(){const now=performance.now(),dt=Math.min(.2,(now-NET.lt)/1000);NET.lt=now;const k=Math.min(1,dt*12);for(const o of NET.autres.values()){o.x+=(o.tx-o.x)*k;o.y+=(o.ty-o.y)*k}}
 const autresDe=sc=>{majAutres();const L=[];for(const o of NET.autres.values())if(o.sc===sc)L.push(o);return L};
 function drawAutre(o){const at=!!o.at,arb=o.w===2,im=SPR[(at?(arb?'tir':'slash'):(arb?'walk2':'walk'))+(o.ar?'_a':'')];if(!im||!im.complete)return;
@@ -601,7 +618,7 @@ const qPret=()=>QS.some(q=>qe(q.id)===2||qe(q.id)===1&&q.type==='collect'&&qprog
 function qsTexte(){
   if(qPret())return '★ Retourne voir le chef de guilde';
   const a=QS.find(q=>qe(q.id)===1);if(!a)return '';
-  const r=scene==='zone'&&zn===a.z&&a.boss?WF.filter(f=>f.z===zn&&!f.boss&&!f.elite&&f.hp>0).length:0;
+  const r=scene==='zone'&&zn===a.z&&a.boss?(NET.mp?Math.max(0,WF.filter(x=>x.z===a.z&&!x.boss&&!x.elite).length-(NET.qk[a.z]||0)):WF.filter(f=>f.z===zn&&!f.boss&&!f.elite&&f.hp>0).length):0;
   return r?'Tue tous les monstres : '+r+' restants':a.titre+' '+qprog(a)+'/'+a.n}
 function marque(p){return ''}
 function majLieu(){if(scene==='zone')infoZone();else if(scene==='out')setPlace('Village du Chêne',quete()||'Cherche la guilde')}
@@ -724,7 +741,7 @@ function initMonde(){
     if(Z.fin)WF.push(mk(lair(z,(sr()*6)|0),Z.bt||6,Math.round(dr*(z===14?60:55)),true,z));
     else if(Z.mb)WF.push(mk(lair(z,(sr()*8)|0),z===5?9:mix[mix.length-1],Math.round(dr*45+60),true,z))}
   for(const f of WF)if(f.boss)Object.assign(f,{hp:0,mort:99,compte:true,retour:Infinity});
-  FOES.w=WF;(morts.w||[]).forEach((r,i)=>{if(r&&WF[i])Object.assign(WF[i],{hp:0,mort:99,compte:true,retour:r})});
+  WF.forEach((f,i)=>f.idx=i);FOES.w=WF;(morts.w||[]).forEach((r,i)=>{if(r&&WF[i])Object.assign(WF[i],{hp:0,mort:99,compte:true,retour:r})});
   // ressources et petites bêtes
   nodes=[];for(const z of LADDER){const R2=ZONES[z].res;if(R2){const [cx,cy]=RC[z];for(let i=0;i<R2.idx.length*4;i++){const [x,y]=trouve(z,2200);nodes.push({x,y:y+20,item:R2.item,ico:R2.ico,dispo:0})}}}
   crit=[];for(const z of LADDER)for(const [k,nb] of (ZONES[z].fx||[]))for(let i=0;i<nb*4;i++){const [x,y]=trouve(z,2200);crit.push({k,x,y,d:0,mv:false,tm:Math.random()*3,vx:0,vy:0,t:Math.random()*5,fl:0})}
@@ -733,7 +750,7 @@ function initMonde(){
   for(let y=0;y<MINI.height;y++)for(let x=0;x<MINI.width;x++){const [a]=regionMix(x*32+16,y*32+16),A=TC[a];mk2.fillStyle='rgb('+((60*(1-A[3])+A[0]*A[3])|0)+','+((120*(1-A[3])+A[1]*A[3])|0)+','+((40*(1-A[3])+A[2]*A[3])|0)+')';mk2.fillRect(x,y,1,1)}
   mk2.fillStyle='#8a6a45';for(const s of RS){mk2.beginPath();mk2.lineWidth=2;mk2.strokeStyle='#a8854f';mk2.moveTo(s[0]/32,s[1]/32);mk2.lineTo(s[2]/32,s[3]/32);mk2.stroke()}
 }
-function entrerMonde(x,y){transition(()=>{initMonde();scene='zone';ZL=WWD;ZT=WHD;zn=regionAt(x,y);P.x=x;P.y=y;P.dir=3;hurt=1;tirs=[];mAct=0;
+function entrerMonde(x,y){transition(()=>{initMonde();scene='zone';ZL=WWD;ZT=WHD;netMonde();zn=regionAt(x,y);P.x=x;P.y=y;P.dir=3;hurt=1;tirs=[];mAct=0;
   foes=WF.filter(f=>Math.abs(f.x-P.x)<1400&&Math.abs(f.y-P.y)<1000);infoZone()})}
 function enterZone(n){entrerMonde(RC[n][0],RC[n][1])}
 function monde(dt){
@@ -748,8 +765,20 @@ function dmgArme(f){const t=tierArme();let d=degats(),crit=false;const gp=ZONES[
   if(t>=3)php=Math.min(pvMax(),php+Math.max(1,Math.round(pvMax()*.005)));
   if(crit)flotte(f.x,f.y-54,'CRITIQUE !','#ffd75e');
   return d}
-function blesse(f,n){f.hp-=n;if(!f.boss&&!(f.wind>0)){f.poise=(f.poise??(f.elite?5:3))-1;if(f.poise<=0){f.touche=.3;f.poise=f.elite?5:3;f.knock=1}}flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:f.elite?180000:5000);const zz=ZONES[f.z||zn],sc=Math.max(.1,1-.2*Math.max(0,niv-zz.niv-2)),tx=f.boss?1:(TM[f.t]||{x:1}).x*(f.elite?5:1),po=Math.max(1,Math.round((f.boss?(zz.orb||50):(zz.or||2)*(f.elite?5:1))*sc*(famAct==='fox'?1.25:1)));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if((f.z||zn)===4&&f.boss&&!arba&&!coffre&&WF.filter(m=>m.z===4).every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.max(1,Math.round((f.boss&&zz.xpb?zz.xpb:zz.xp)*tx*sc*(famAct==='grouse'?1.25:1))));
-  qTue(f);infoZone()}}
+function blesse(f,n){if(NET.mp&&NET.ws&&NET.ws.readyState===1&&f.idx!==undefined){flotte(f.x,f.y-30,'-'+n,'#fff');son(220);f.hp=Math.max(1,f.hp-n);NET.ws.send(JSON.stringify({t:'hit',m:f.idx,d:n}));return}f.hp-=n;if(!f.boss&&!(f.wind>0)){f.poise=(f.poise??(f.elite?5:3))-1;if(f.poise<=0){f.touche=.3;f.poise=f.elite?5:3;f.knock=1}}flotte(f.x,f.y-30,'-'+n,'#fff');son(220);if(f.hp<=0&&!f.compte){f.compte=true;f.retour=Date.now()+(f.boss?DELAI:f.elite?180000:5000);recompense(f)}}
+function recompense(f){const zz=ZONES[f.z||zn],sc=Math.max(.1,1-.2*Math.max(0,niv-zz.niv-2)),tx=f.boss?1:(TM[f.t]||{x:1}).x*(f.elite?5:1),po=Math.max(1,Math.round((f.boss?(zz.orb||50):(zz.or||2)*(f.elite?5:1))*sc*(famAct==='fox'?1.25:1)));or+=po;gel+=f.boss?5:1;dropQ(f);flotte(f.x,f.y-44,'+'+po+' 🪙','#ffd75e');son(520);if((f.z||zn)===4&&f.boss&&!arba&&!coffre&&WF.filter(m=>m.z===4).every(m=>m.hp<=0))coffre={x:f.x,y:f.y};gagneXP(Math.max(1,Math.round((f.boss&&zz.xpb?zz.xpb:zz.xp)*tx*sc*(famAct==='grouse'?1.25:1))));
+  qTue(f);infoZone();if(NET.mp&&!f.boss&&!f.elite)netQuota(f)}
+function majMonstres(dt){const k=Math.min(1,dt*10);for(const f of foes){if(f.tx!==undefined&&f.hp>0){f.x+=(f.tx-f.x)*k;f.y+=(f.ty-f.y)*k}if(f.wind>0&&f.hp>0)f.wind=Math.max(.05,f.wind-dt)}}
+function combatMP(dt){
+  hurt=Math.max(0,hurt-dt);majMonstres(dt);
+  const coup=P.arme===1&&P.atk>=.2;
+  for(const f of foes){
+    if(f.hp<=0){f.mort+=dt;continue}
+    if(coup&&!frappe){const dx=P.x-f.x,dy=P.y-f.y,d=Math.hypot(dx,dy)||1,gros=f.boss?26:f.elite?12:0,[vx,vy]=[[0,1],[-1,0],[1,0],[0,-1]][P.dir];
+      if(d<72+gros&&(d<30+gros||tierArme()>=2||-(dx*vx+dy*vy)/d>.4))blesse(f,dmgArme(f))}
+  }
+  frappe=coup;
+}
 function combat(dt){
   hurt=Math.max(0,hurt-dt);
   if(nettoyage()){const rg=WF.filter(f=>f.z===zn);
@@ -1060,7 +1089,7 @@ function step(dt){
       if(P.x>WW-24&&Math.abs(P.y-RY)<45)entrerMonde(VX+220,VY);
       if(P.x<24&&Math.abs(P.y-RY)<45)entrerMonde(VX-220,VY);
     }else if(scene==='zone'){
-      monde(dt);combat(dt);
+      monde(dt);if(NET.mp)combatMP(dt);else combat(dt);
       for(const nd of nodes)if(Date.now()>=nd.dispo&&Math.hypot(P.x-nd.x,P.y-nd.y)<26){nd.dispo=Date.now()+40000;bag2[nd.item]=(bag2[nd.item]||0)+1;flotte(nd.x,nd.y-20,'+1 '+nd.ico,'#9fffa0');son(740);vu='';infoZone()}
       if(zn===4&&coffre&&!arba&&Math.hypot(P.x-coffre.x,P.y-coffre.y)<28){arba=true;forge[1]=Math.max(forge[1]||0,(forge[0]||0)-1);coffre=null;setPlace(ZONES[4].nom,'🏹 Arbalète obtenue !')}
     }else if(inRectP(P.x,P.y,INDOOR_EXIT))exitGuild();
