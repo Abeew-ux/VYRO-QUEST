@@ -138,6 +138,7 @@ class Conn {
     if (!this.vivant) return; this.vivant = false;
     if (this.id && joueurs.get(this.id) === this) {
       joueurs.delete(this.id);
+      quitterGroupe(this); abandonDuel(this);
       diffuser({ t: 'sys', m: this.nom + ' a quitté le monde' });
       vider();
     }
@@ -231,7 +232,9 @@ function frapper(c, m) {
   }
   if (f.hp <= 0) {
     f.hp = 0; f.dead = true; f.mort = 0; f.wind = 0; f.run = 0; f.saut = 0; f.retour = t + (f.boss ? 600000 : f.elite ? 180000 : 5000);
-    for (const [id, tt] of f.contrib) if (t - tt < 20000) { const o = joueurs.get(id); if (o) o.envoyer({ t: 'kill', m: f.i }); }
+    const dest = new Set();
+    for (const [id, tt] of f.contrib) if (t - tt < 20000) { dest.add(id); const o = joueurs.get(id); if (o && o.grp) for (const mid of o.grp.m) { const q = joueurs.get(mid); if (q && q.etat && q.etat.s === 'zone' && Math.hypot(q.etat.x - f.x, q.etat.y - f.y) < 1800) dest.add(mid); } }
+    for (const id of dest) { const o = joueurs.get(id); if (o) o.envoyer({ t: 'kill', m: f.i }); }
     f.contrib.clear();
   }
 }
@@ -261,6 +264,95 @@ setInterval(() => {
   tickMonstres(dt); if (++tours % 2 === 0) diffMonstres();
 }, 100);
 
+
+// ------------------------------------------------------------------ amis, groupes et duels
+const inv = new Map(), groupes = new Set();
+const enLigne = k => { for (const o of joueurs.values()) if (o.cle === k) return o; return null; };
+const sys = (c, m) => { if (c) c.envoyer({ t: 'sys', m }); };
+const amisDe = c => { const u = users[c.cle]; return (u && u.amis) || []; };
+const listeAmis = c => amisDe(c).map(f => { const o = enLigne(f.k); return [f.n, o ? 1 : 0, o && o.etat ? o.etat.lv : 0, f.k, o ? o.id : 0]; });
+const envoyerAmis = c => c.envoyer({ t: 'amis', l: listeAmis(c) });
+function etatGroupe(g) {
+  return { t: 'groupe', chef: g.chef, m: [...g.m].map(id => joueurs.get(id)).filter(Boolean).map(o => [o.id, o.nom, o.etat ? o.etat.lv : 1, o.etat ? o.etat.hp : 100, o.etat ? o.etat.s : 'out']) };
+}
+function diffGroupe(g) { const s = etatGroupe(g); for (const id of g.m) { const o = joueurs.get(id); if (o) o.envoyer(s); } }
+function quitterGroupe(c) {
+  const g = c.grp; if (!g) return; c.grp = null; g.m.delete(c.id); c.envoyer({ t: 'groupe', chef: 0, m: [] });
+  if (g.m.size < 2) {
+    for (const id of g.m) { const o = joueurs.get(id); if (o) { o.grp = null; o.envoyer({ t: 'groupe', chef: 0, m: [] }); sys(o, 'Le groupe est dissous'); } }
+    g.m.clear(); groupes.delete(g);
+  } else { if (g.chef === c.id) g.chef = [...g.m][0]; diffGroupe(g); }
+}
+function rejoindre(chef, c) {
+  if (c.grp) return; let g = chef.grp;
+  if (!g) { g = { chef: chef.id, m: new Set([chef.id]) }; chef.grp = g; groupes.add(g); }
+  if (g.m.size >= 4) return sys(c, 'Groupe complet (4 joueurs maximum)');
+  g.m.add(c.id); c.grp = g; diffGroupe(g);
+  for (const id of g.m) sys(joueurs.get(id), c.nom + ' a rejoint le groupe');
+}
+function lancerDuel(a, b) {
+  if (a.duel || b.duel || !a.etat || !b.etat) return; const t = Date.now();
+  a.duel = { adv: b.id, hp: a.etat.hm, hm: a.etat.hm, start: t + 3000, fin: t + 300000 };
+  b.duel = { adv: a.id, hp: b.etat.hm, hm: b.etat.hm, start: t + 3000, fin: t + 300000 };
+  for (const [x, y] of [[a, b], [b, a]]) x.envoyer({ t: 'duel', e: 'debut', adv: y.id, n: y.nom, hp: x.duel.hp, hm: x.duel.hm, ahp: y.duel.hp, ahm: y.duel.hm });
+  diffuser({ t: 'sys', m: a.nom + ' et ' + b.nom + ' commencent un duel !' });
+}
+function majDuel(c) { const d = c.duel, o = d && joueurs.get(d.adv); if (!o || !o.duel) return; c.envoyer({ t: 'duel', e: 'hp', hp: d.hp, ahp: o.duel.hp }); o.envoyer({ t: 'duel', e: 'hp', hp: o.duel.hp, ahp: d.hp }); }
+function finDuel(g, p) {
+  for (const x of [g, p]) if (x) { x.duel = null; x.envoyer({ t: 'duel', e: 'fin', g: g.id }); }
+  diffuser({ t: 'sys', m: g.nom + ' a battu ' + p.nom + ' en duel !' });
+}
+function abandonDuel(c) {
+  const d = c.duel; if (!d) return; const o = joueurs.get(d.adv); c.duel = null;
+  if (o && o.duel) { o.duel = null; o.envoyer({ t: 'duel', e: 'fin', g: o.id }); diffuser({ t: 'sys', m: o.nom + ' gagne le duel : ' + c.nom + ' a abandonné' }); }
+}
+function inviter(c, m) {
+  const o = joueurs.get(m.c | 0), k = m.a, t = Date.now();
+  if (!o || o === c || !['ami', 'grp', 'duel'].includes(k)) return;
+  c.invT = (c.invT || []).filter(x => t - x < 10000); if (c.invT.length >= 5) return sys(c, 'Doucement : trop d\'invitations.'); c.invT.push(t);
+  if (k === 'ami' && amisDe(c).some(f => f.k === o.cle)) return sys(c, o.nom + ' est déjà ton ami.');
+  if (k === 'grp') { if (o.grp) return sys(c, o.nom + ' est déjà dans un groupe.'); if (c.grp && c.grp.m.size >= 4) return sys(c, 'Ton groupe est complet.'); }
+  if (k === 'duel') {
+    if (c.duel || o.duel) return sys(c, 'Un duel est déjà en cours.');
+    if (!c.etat || !o.etat || c.etat.s !== o.etat.s || Math.hypot(c.etat.x - o.etat.x, c.etat.y - o.etat.y) > 2500) return sys(c, o.nom + ' est trop loin pour un duel.');
+  }
+  inv.set(k + '|' + c.id + '|' + o.id, t + 60000);
+  o.envoyer({ t: 'inv', k, de: c.id, n: c.nom, lv: c.etat ? c.etat.lv : 1 }); sys(c, 'Invitation envoyée à ' + o.nom);
+}
+async function repondre(c, m) {
+  const key = m.k + '|' + (m.de | 0) + '|' + c.id, exp = inv.get(key); inv.delete(key);
+  if (!exp || exp < Date.now()) return; const de = joueurs.get(m.de | 0); if (!de) return;
+  if (!m.ok) return sys(de, c.nom + ' a refusé.');
+  if (m.k === 'ami') {
+    const ua = users[de.cle], ub = users[c.cle]; if (!ua || !ub) return;
+    ua.amis = ua.amis || []; ub.amis = ub.amis || [];
+    if (!ua.amis.some(f => f.k === c.cle)) ua.amis.push({ k: c.cle, n: c.nom });
+    if (!ub.amis.some(f => f.k === de.cle)) ub.amis.push({ k: de.cle, n: de.nom });
+    sales.add(de.cle); sales.add(c.cle); sys(de, c.nom + ' est maintenant ton ami.'); sys(c, de.nom + ' est maintenant ton ami.'); envoyerAmis(de); envoyerAmis(c);
+  } else if (m.k === 'grp') rejoindre(de, c);
+  else if (m.k === 'duel') lancerDuel(de, c);
+}
+async function retirerAmi(c, k) {
+  const u = users[c.cle]; if (!u || typeof k !== 'string') return; u.amis = (u.amis || []).filter(f => f.k !== k); sales.add(c.cle);
+  try { const v = await lire(k); if (v) { v.amis = (v.amis || []).filter(f => f.k !== c.cle); sales.add(k); } } catch (e) {}
+  envoyerAmis(c); const o = enLigne(k); if (o) envoyerAmis(o);
+}
+function pvp(c, m) {
+  const d = c.duel, t = Date.now(); if (!d || d.adv !== (m.c | 0) || t < d.start) return;
+  const o = joueurs.get(d.adv); if (!o || !o.duel || !c.etat || !o.etat || c.etat.s !== o.etat.s) return;
+  if (Math.hypot(c.etat.x - o.etat.x, c.etat.y - o.etat.y) > 500) return;
+  c.coupsP = (c.coupsP || []).filter(x => t - x < 1000); if (c.coupsP.length >= 15) return; c.coupsP.push(t);
+  const dmg = Math.max(1, Math.round(Math.min(m.d | 0, Math.max(60, c.etat.lv * 12)) * .7));
+  o.duel.hp = Math.max(0, o.duel.hp - dmg); majDuel(c);
+  if (o.duel.hp <= 0) finDuel(c, o);
+}
+setInterval(() => {
+  const t = Date.now();
+  for (const g of groupes) diffGroupe(g);
+  for (const c of joueurs.values()) if (c.duel && t > c.duel.fin) { const o = joueurs.get(c.duel.adv); c.duel = null; c.envoyer({ t: 'duel', e: 'fin', g: 0 }); if (o) { o.duel = null; o.envoyer({ t: 'duel', e: 'fin', g: 0 }); } sys(c, 'Duel terminé : égalité.'); }
+  for (const [k, e] of inv) if (e < t) inv.delete(k);
+}, 1000);
+
 // ------------------------------------------------------------------ messages du jeu
 const nb = (v, a, b) => (typeof v === 'number' && isFinite(v)) ? Math.max(a, Math.min(b, v)) : a;
 function message(c, m) {
@@ -270,17 +362,24 @@ function message(c, m) {
   if (m.t === 'pos') {
     const sc = m.s === 'zone' || m.s === 'out' || m.s === 'in' ? m.s : 'out';
     c.etat = { s: sc, x: nb(m.x, 0, 20000), y: nb(m.y, 0, 20000), d: nb(m.d, 0, 3) | 0, mv: m.mv ? 1 : 0, at: m.at ? 1 : 0,
-      ar: m.ar ? 1 : 0, w: m.w === 2 ? 2 : 1, wt: nb(m.wt, 0, 7) | 0, lv: nb(m.lv, 1, 999) | 0 };
+      ar: m.ar ? 1 : 0, w: m.w === 2 ? 2 : 1, wt: nb(m.wt, 0, 7) | 0, lv: nb(m.lv, 1, 999) | 0, hp: nb(m.hp, 0, 100) | 0, hm: nb(m.hm, 1, 99999) | 0 };
   } else if (m.t === 'chat') {
     c.msgs = c.msgs.filter(x => t - x < 8000);
     if (c.msgs.length >= 4 || typeof m.m !== 'string') return;
     c.msgs.push(t);
     const txt = m.m.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 120);
-    if (txt) diffuser({ t: 'chat', n: c.nom, m: txt });
+    if (txt && /^\/g\s/i.test(txt)) { if (!c.grp) return sys(c, 'Tu n\'es dans aucun groupe.'); const s = { t: 'chat', n: c.nom, m: txt.slice(3).trim(), g: 1 }; for (const id of c.grp.m) { const o = joueurs.get(id); if (o) o.envoyer(s); } }
+    else if (txt) diffuser({ t: 'chat', n: c.nom, m: txt });
   } else if (m.t === 'world') {
     c.mp = !!(W && m.v === WCS); c.envoyer({ t: 'mp', ok: c.mp });
   } else if (m.t === 'hit') { if (c.mp) frapper(c, m);
   } else if (m.t === 'wake') { if (c.mp) reveiller(c, m);
+  } else if (m.t === 'soc') { inviter(c, m);
+  } else if (m.t === 'rep') { repondre(c, m);
+  } else if (m.t === 'quit') { quitterGroupe(c);
+  } else if (m.t === 'amis') { envoyerAmis(c);
+  } else if (m.t === 'retireami') { retirerAmi(c, m.k);
+  } else if (m.t === 'pvp') { pvp(c, m);
   } else if (m.t === 'save') {
     if (typeof m.d !== 'string' || m.d.length > 120000) return;
     const u = users[c.cle]; if (u) { u.save = m.d; u.maj = t; sales.add(c.cle); }
@@ -313,8 +412,9 @@ async function auth(c, m) {
     for (const o of joueurs.values()) if (o.cle === k) { o.envoyer({ t: 'kick', m: 'Connecté ailleurs.' }); o.couper(); }
     if (!c.vivant) return;
     c.id = prochainId++; c.cle = k; c.nom = u.nom; joueurs.set(c.id, c);
-    c.envoyer({ t: 'auth', ok: true, n: u.nom, neuf, save: u.save || '', en: joueurs.size });
+    c.envoyer({ t: 'auth', ok: true, id: c.id, n: u.nom, neuf, save: u.save || '', en: joueurs.size });
     diffuser({ t: 'sys', m: u.nom + ' est arrivé dans le monde' });
+    u.amis = u.amis || []; envoyerAmis(c); for (const f of u.amis) { const o = enLigne(f.k); if (o) { sys(o, 'Ton ami ' + u.nom + ' est en ligne'); envoyerAmis(o); } }
   } catch (e) {
     console.log('Connexion impossible :', e.message);
     refus('Base de données indisponible, réessaie dans un instant.');
@@ -325,12 +425,12 @@ async function auth(c, m) {
 setInterval(() => {
   const L = [...joueurs.values()].filter(c => c.etat);
   for (const c of joueurs.values()) {
-    const e = c.etat, liste = [];
+    const e = c.etat, liste = [], fk = new Set(amisDe(c).map(f => f.k));
     if (e) for (const o of L) {
       if (o === c) continue; const f = o.etat;
       if (f.s !== e.s) continue;
       if (e.s === 'zone' && (Math.abs(f.x - e.x) > RAYON || Math.abs(f.y - e.y) > RAYON)) continue;
-      liste.push([o.id, o.nom, f.s, f.x, f.y, f.d, f.mv, f.at, f.ar, f.w, f.wt, f.lv]);
+      liste.push([o.id, o.nom, f.s, f.x, f.y, f.d, f.mv, f.at, f.ar, f.w, f.wt, f.lv, (fk.has(o.cle) ? 1 : 0) | (c.grp && c.grp === o.grp ? 2 : 0) | (c.duel && c.duel.adv === o.id ? 4 : 0)]);
     }
     c.envoyer({ t: 'pl', l: liste, en: joueurs.size });
   }
